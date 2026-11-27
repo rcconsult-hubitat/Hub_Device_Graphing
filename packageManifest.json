@@ -1,0 +1,30 @@
+{
+  "packageName": "Hub Sensor Graphing",
+  "author": "Rasmus Christiansen",
+  "version": "1.0.0",
+  "minimumHEVersion": "2.3.9",
+  "dateReleased": "2026-11-27",
+  "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Sensor_Graphing/main/LICENSE",
+  "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Sensor_Graphing#readme",
+  "releaseNotes": "Initial HPM release of Hub Sensor Graphing and Hub Sensor Graphing View child app.",
+  "apps": [
+    {
+      "id": "c8f9d0e1-4a5b-4687-bb9c-0d1e2f3a4b08",
+      "name": "Hub Sensor Graphing",
+      "namespace": "rcHubSensorGraph",
+      "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Sensor_Graphing/main/Hub_Sensor_Graphing.groovy",
+      "required": true,
+      "oauth": true,
+      "primary": true
+    },
+    {
+      "id": "d9a0e1f2-5b6c-4798-8c0d-1e2f3a4b5c09",
+      "name": "Hub Sensor Graphing View",
+      "namespace": "rcHubSensorGraph",
+      "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Sensor_Graphing/main/Hub_Sensor_Graphing_View.groovy",
+      "required": true,
+      "oauth": true,
+      "primary": false
+    }
+  ]
+}
