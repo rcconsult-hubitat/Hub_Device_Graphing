@@ -1,60 +1,73 @@
 # Hub Sensor Graphing for Hubitat Elevation
 
-**Hub Sensor Graphing** (`rcHubSensorGraph`) is a self-contained, long-term numeric sensor historian and visualization suite for **Hubitat Elevation**. It captures live events and aligned 1-minute time-series snapshots across 12 standard Hubitat sensor capabilities, compresses multi-year archives into Hubitat File Manager using **Columnar Delta v2 + GZIP**, and serves customizable interactive **Chart.js** views and lightweight **SVG** dashboard images via reusable Child Graph View Sub-Apps.
+**Hub Sensor Graphing** (`rcHubSensorGraph`) is a self-contained, long-term numeric & binary device/sensor historian and visualization suite for **Hubitat Elevation**. It captures live state transitions and aligned 1-minute time-series snapshots across **25 standard Hubitat capabilities** (12 numeric + 13 binary state capabilities), compresses multi-year archives into Hubitat File Manager using **Columnar Delta v2 + GZIP**, and serves customizable interactive **Chart.js** views and lightweight **SVG** dashboard images via reusable Child Graph View Sub-Apps.
 
 ---
 
 ## What User Needs It Solves
 
-1. **Long-Term Sensor History Without Database Bloat**
-   To keep automations fast, Hubitat automatically trims device event history (often retaining only a small number of recent events per attribute). That makes comparing room temperatures across seasons, tracking battery discharge curves over months, or auditing whole-home power/energy usage impossible with native device history alone. Hub Sensor Graphing stores up to **10 years (3,650 days)** of compressed daily logs in **Hubitat File Manager** without increasing your H2 database size.
-2. **Capturing Fast Spikes *and* Steady Trends (Hybrid Collection)**
-   Pure interval polling misses short sub-minute spikes (such as an appliance startup surge on a power meter), while pure event logging generates irregular timelines and excessive disk writes for chatty sensors. Hub Sensor Graphing combines **real-time event subscriptions in RAM** with an **aligned 1-minute recording grid**—preserving live readings while keeping timelines uniform, fast to query, and tiny on disk.
+1. **Long-Term Sensor & Binary State History Without Database Bloat**
+   To keep automations fast, Hubitat automatically trims device event history (often retaining only a small number of recent events per attribute). That makes comparing room temperatures across seasons, tracking battery discharge curves over months, auditing whole-home power/energy usage, or reviewing door/motion/thermostat/valve activity over weeks impossible with native device history alone. Hub Sensor Graphing stores up to **10 years (3,650 days)** of compressed daily logs in **Hubitat File Manager** without increasing your H2 database size.
+2. **Capturing Fast Spikes, Binary Transitions, *and* Steady Trends (Hybrid Collection)**
+   Pure interval polling misses short sub-minute spikes or brief door/motion openings, while pure event logging generates irregular timelines and excessive disk writes for chatty sensors. Hub Sensor Graphing combines **real-time event subscriptions in RAM** with an **aligned 1-minute recording grid**—preserving live changes while keeping timelines uniform, fast to query, and tiny on disk.
 3. **No External NAS, Raspberry Pi, or Cloud Required**
-   Eliminates the need to set up and maintain InfluxDB, Grafana, Prometheus, MakerAPI exporters, or cloud logging services just to visualize your home's climate, energy, air quality, and battery trends.
+   Eliminates the need to set up and maintain InfluxDB, Grafana, Prometheus, MakerAPI exporters, or cloud logging services just to visualize your home's climate, energy, air quality, security sensors, switches, and battery trends.
 4. **Instant Day-One Charts via Hubitat History Backfill**
-   Instead of staring at empty charts after installation, the built-in **Backfill Sensor History from Hubitat** tool scans Hubitat's existing device event database for all selected sensors and non-destructively merges that history into daily log files immediately.
+   Instead of staring at empty charts after installation, the built-in **Backfill Sensor History from Hubitat** tool scans Hubitat's existing device event database for all selected devices and non-destructively merges that history into daily log files immediately.
 5. **Clean Curves Without Altering Raw Data**
-   Wireless temperature, humidity, illuminance, and power sensors often exhibit brief quantization ticks or draft jitter. Child views offer 4 levels of **non-destructive visual smoothing** (`Off`, `Light`, `Medium`, `High`) that clean up plotted curves while leaving stored raw readings and Min/Max/Avg statistics 100% untouched.
+   Wireless temperature, humidity, illuminance, and power sensors often exhibit brief quantization ticks or draft jitter. Child views offer 4 levels of **non-destructive visual smoothing** (`Off`, `Light`, `Medium`, `High`) that clean up numeric curves while leaving stored raw readings and Min/Max/Avg statistics 100% untouched.
 
 ---
 
-## Supported Sensor Capabilities (12 Categories)
+## Supported Device & Sensor Capabilities (25 Categories)
 
-Units are automatically resolved from each device's live state (with automatic `°C` / `°F` fallback based on your hub's temperature scale):
+Units are automatically resolved from each device's live state (with automatic `°C` / `°F` fallback based on your hub's temperature scale), and binary state streams are plotted with clear state labels:
 
-| Sensor Category | Hubitat Capability | Tracked Attribute | Default Unit | Precision |
+| Category (A–Z) | Hubitat Capability | Tracked Attribute | Type | Unit / States |
 | :--- | :--- | :--- | :--- | :--- |
-| **Air Quality Sensors** | `capability.airQuality` | `airQualityIndex` | `AQI` | `0` dec |
-| **Battery Level Devices** | `capability.battery` | `battery` | `%` | `1` dec |
-| **Carbon Dioxide (CO₂) Sensors** | `capability.carbonDioxideMeasurement` | `carbonDioxide` | `ppm` | `0` dec |
-| **Current / Amperage Meters** | `capability.currentMeter` | `amperage` | `A` | `2` dec |
-| **Energy Meters** | `capability.energyMeter` | `energy` | `kWh` | `2` dec |
-| **Humidity Sensors** | `capability.relativeHumidityMeasurement` | `humidity` | `%` | `2` dec |
-| **Illuminance (Light) Sensors** | `capability.illuminanceMeasurement` | `illuminance` | `lx` | `1` dec |
-| **Power Meters** | `capability.powerMeter` | `power` | `W` | `2` dec |
-| **Pressure Sensors** | `capability.pressureMeasurement` | `pressure` | `hPa` | `2` dec |
-| **Temperature Sensors** | `capability.temperatureMeasurement` | `temperature` | `°C` / `°F` | `2` dec |
-| **UV Index Sensors** | `capability.ultravioletIndex` | `ultravioletIndex` | `UV` | `1` dec |
-| **Voltage Sensors** | `capability.voltageMeasurement` | `voltage` | `voltage` (`V`) | `2` dec |
+| **Acceleration / Vibration Sensors** | `capability.accelerationSensor` | `acceleration` | Binary | `Active` / `Inactive` |
+| **Air Quality Sensors** | `capability.airQuality` | `airQualityIndex` | Numeric | `AQI` (`0` dec) |
+| **Battery Level Devices** | `capability.battery` | `battery` | Numeric | `%` (`1` dec) |
+| **Carbon Dioxide (CO₂) Sensors** | `capability.carbonDioxideMeasurement` | `carbonDioxide` | Numeric | `ppm` (`0` dec) |
+| **Carbon Monoxide Detectors** | `capability.carbonMonoxideDetector` | `carbonMonoxide` | Binary | `Detected` / `Clear` |
+| **Contact Sensors** | `capability.contactSensor` | `contact` | Binary | `Open` / `Closed` |
+| **Current / Amperage Meters** | `capability.currentMeter` | `amperage` | Numeric | `A` (`2` dec) |
+| **Energy Meters** | `capability.energyMeter` | `energy` | Numeric | `kWh` (`2` dec) |
+| **Humidity Sensors** | `capability.relativeHumidityMeasurement` | `humidity` | Numeric | `%` (`2` dec) |
+| **Illuminance (Light) Sensors** | `capability.illuminanceMeasurement` | `illuminance` | Numeric | `lx` (`1` dec) |
+| **Locks** | `capability.lock` | `lock` | Binary | `Unlocked` / `Locked` |
+| **Motion Sensors** | `capability.motionSensor` | `motion` | Binary | `Active` / `Inactive` |
+| **Power Meters** | `capability.powerMeter` | `power` | Numeric | `W` (`2` dec) |
+| **Presence Sensors** | `capability.presenceSensor` | `presence` | Binary | `Present` / `Not Present` |
+| **Pressure Sensors** | `capability.pressureMeasurement` | `pressure` | Numeric | `hPa` (`2` dec) |
+| **Shock / Glass Break Sensors** | `capability.shockSensor` | `shock` | Binary | `Detected` / `Clear` |
+| **Smoke Detectors** | `capability.smokeDetector` | `smoke` | Binary | `Detected` / `Clear` |
+| **Sound Sensors** | `capability.soundSensor` | `sound` | Binary | `Detected` / `Not Detected` |
+| **Switches & Outlets** | `capability.switch` | `switch` | Binary | `On` / `Off` |
+| **Temperature Sensors** | `capability.temperatureMeasurement` | `temperature` | Numeric | `°C` / `°F` (`2` dec) |
+| **Thermostat Operating State** | `capability.thermostatOperatingState` | `thermostatOperatingState` | Binary | `Active` / `Idle` |
+| **UV Index Sensors** | `capability.ultravioletIndex` | `ultravioletIndex` | Numeric | `UV` (`1` dec) |
+| **Valves** | `capability.valve` | `valve` | Binary | `Open` / `Closed` |
+| **Voltage Sensors** | `capability.voltageMeasurement` | `voltage` | Numeric | `V` (`2` dec) |
+| **Water / Leak Sensors** | `capability.waterSensor` | `water` | Binary | `Wet` / `Dry` |
 
 ---
 
 ## How It Works
 
 ### 1. Hybrid Event + 1-Minute Grid Engine
-- **In-Memory Event Window (`HYBRID_EVENT_WINDOW`)**: Subscribes directly to the attributes of your selected devices. Incoming numeric events are parsed and tracked immediately in memory (updating live values and tracking sub-minute activity).
+- **In-Memory Event Window (`HYBRID_EVENT_WINDOW`)**: Subscribes directly to the attributes of your selected numeric and binary devices. Incoming events are parsed and tracked immediately in memory (updating live values and preserving brief sub-minute state transitions or peaks).
 - **1-Minute Snapshot & 5-Minute Batched Flush (`WRITE_BUFFER`)**: Every minute (`0 * * ? * *`), `takeMeasurement` builds a sparse JSON record (`s_<deviceId>_<attribute>`) for active streams and appends it to an in-memory buffer. The buffer flushes to Hubitat File Manager (`rc_sensor_metrics_YYYY-MM-DD.json`) every **5 samples** (or immediately on app update, export, or nightly rollover) to minimize flash storage writes.
 - **Real-Time Pending Merge**: Unflushed in-memory lines for today are automatically included when rendering Child Sub-App previews, Fullscreen pages, or SVG endpoints, giving live 1-minute responsiveness.
 
 ### 2. Nightly Columnar Delta v2 + GZIP Rollover
-- At **00:02 local hub time** (`nightlyGzipCleanup`), completed prior-day `.json` files are converted into **Columnar Delta v2** format (delta-encoded timestamps and fixed-point integer delta arrays per sensor stream) and compressed with GZIP into `rc_sensor_metrics_YYYY-MM-DD.json.gz`.
+- At **00:02 local hub time** (`nightlyGzipCleanup`), completed prior-day `.json` files are converted into **Columnar Delta v2** format (delta-encoded timestamps and per-attribute scaled integer delta arrays) and compressed with GZIP into `rc_sensor_metrics_YYYY-MM-DD.json.gz`.
 - Daily files older than your configured **Data Retention** window (`1`–`3650` days) are automatically deleted.
 
 ### 3. Parent / Child Sub-App Architecture & Security
-- **Parent App (`Hub Sensor Graphing`)**: Handles sensor selection (with an enhanced PrimeVue searchable multi-category picker), hybrid event/cron collection, live sensor values, history backfill, JSON/CSV import & export, and child view management.
+- **Parent App (`Hub Sensor Graphing`)**: Features `installOnOpen` one-step setup, native Hubitat UI2 styling, an enhanced searchable device/sensor picker (with **All / Numeric / Binary** filter tabs), hybrid event/cron collection, live values, history backfill, JSON/CSV import & export, and child view management.
 - **Child App (`Hub Sensor Graphing View`)**: Each saved view is a standalone child app with its own independent OAuth `access_token`, interactive Chart.js editor/fullscreen endpoint, and server-rendered SVG endpoint for dashboards.
-- **Hardened Security**: Uses constant-time token verification (`MessageDigest.isEqual`), Subresource Integrity (`SRI` SHA-384 hashes) on external Chart.js/Hammer.js/Zoom CDN scripts, `same-origin` referrer policy, strict regex validation on filenames and sensor keys, and a 20 MB GZIP decompression guard.
+- **Hardened Security & Log Hygiene**: Uses constant-time token verification (`MessageDigest.isEqual`), Subresource Integrity (`SRI` SHA-384 hashes) on external Chart.js/Hammer.js/Zoom CDN scripts, `same-origin` referrer policy, strict regex validation on filenames and sensor keys, a 20 MB GZIP decompression guard, and automatic credential/token redaction in logs.
 
 ---
 
@@ -62,13 +75,12 @@ Units are automatically resolved from each device's live state (with automatic `
 
 ### Via Hubitat Package Manager (Recommended)
 1. Open **Hubitat Package Manager (HPM)** on your hub.
-2. Select **Install** -> **From a URL**.
-3. Paste the package manifest URL:
+2. Search for **Hub Sensor Graphing** (via **Search by Keywords** or **Browse by Tags**), or select **Install** -> **From a URL** and paste:
    ```text
    https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Sensor_Graphing/main/packageManifest.json
    ```
-4. Follow the prompts. HPM will install both **Hub Sensor Graphing** and **Hub Sensor Graphing View** and enable **OAuth** on both automatically.
-5. Go to **Apps** -> **Add User App** -> **Hub Sensor Graphing**.
+3. Follow the prompts. HPM will install both **Hub Sensor Graphing** and **Hub Sensor Graphing View** and enable **OAuth** on both automatically.
+4. Go to **Apps** -> **Add User App** -> **Hub Sensor Graphing** (installs immediately on open).
 
 ### Manual Installation
 1. In Hubitat **Developer Tools -> Apps Code**, click **New App**, import or paste `Hub_Sensor_Graphing.groovy`, click **Save**, then click **OAuth** -> **Enable OAuth in App** -> **Update**.
@@ -79,27 +91,27 @@ Units are automatically resolved from each device's live state (with automatic `
 
 ## Configuration Reference
 
-### Parent App — Sensor Collection Settings (`Configure` / Gear Icon)
+### Parent App — Device & Sensor Collection Settings (`Configure` / Gear Icon)
 
 | Section | Setting | Default | Description |
 | :--- | :--- | :--- | :--- |
-| **Collection and Retention** | **Enable Data Collection** | `Enabled` | Starts or pauses sensor event subscriptions and 1-minute snapshot logging while keeping stored history accessible. |
+| **Collection and Retention** | **Enable Data Collection** | `Enabled` | Starts or pauses device event subscriptions and 1-minute snapshot logging while keeping stored history accessible. |
 | | **Collection Mode** | `Hybrid (Live Events + 1-Minute Grid)` | Read-only indicator of the hybrid RAM event capture + 1-minute snapshot pipeline. |
 | | **Data Retention (Days)** | `365` | Number of days (`1` to `3650`) to retain daily `.json.gz` sensor archives in File Manager before automatic nightly purge. |
-| **Sensors to Collect** | **Modern Sensor Selector** *(12 Capability Pickers)* | *None* | Select any combination of Air Quality, Battery, CO₂, Current, Energy, Humidity, Illuminance, Power, Pressure, Temperature, UV Index, and Voltage devices. Includes global search, per-category search filters, and bulk select/clear controls. Categories with no matching devices on your hub are automatically hidden. |
+| **Devices & Sensors to Collect** | **Modern Device & Sensor Selector** *(25 Capability Pickers)* | *None* | Select any combination of the 25 supported numeric and binary capabilities. Includes **All / Numeric / Binary** type filter tabs, global device search, per-category search filters, and bulk Select All / Clear controls. Categories with no matching devices on your hub are automatically hidden. |
 | **Security & OAuth Token** | **Regenerate OAuth Token** | *Action button* | Revokes the parent app's current OAuth `access_token` and generates a new one. |
-| **Logging** | **Enable Debug Logging** | `Disabled` | Enables detailed diagnostic logging in Hubitat **Logs**. |
+| **Logging** | **Enable Debug Logging** | `Disabled` | Enables detailed diagnostic logging in Hubitat **Logs** (tokens and keys are automatically redacted). |
 
 ### Parent App — Main Dashboard Panels
-- **Overview KPI Cards**: Shows total tracked sensor streams, unique device count, configured Graph Sub-Apps, and total recorded days/files on the hub.
+- **Overview KPI Cards**: Shows total tracked streams, unique device count, configured Graph Sub-Apps, and total recorded days/files on the hub.
 - **Sub App Management**:
   - View, **Open**, or **Delete** existing **Hub Sensor Graphing View** child sub-apps.
   - Create a new view by entering an optional name and clicking **Save** or **Save and Open new Sub App**.
-- **Live Values**: Real-time table displaying the latest reading and unit for every selected sensor stream.
+- **Live Values**: Real-time table displaying the latest reading/state and unit for every selected stream.
 - **File Management**:
   - **Export Sensor Data**: Choose a `From` / `To` date range and export sensor time-series data to **JSON** or **CSV**.
   - **Import Sensor Data**: Upload external `.json` or `.csv` files into Hubitat File Manager (merges records by timestamp, overwriting duplicate timestamps with imported entries).
-  - **Backfill Sensor History from Hubitat**: Non-destructively imports historical events currently stored in Hubitat's internal device database for all selected sensors into daily log files.
+  - **Backfill Sensor History from Hubitat**: Non-destructively imports historical events currently stored in Hubitat's internal device database for all selected devices into daily log files.
   - **Hubitat File Manager**: Direct link to `/hub/fileManager`.
   - **Reset Storage (`Clear All Data`)**: Confirmation-protected deletion of all `rc_sensor_metrics_*` files and caches.
 
@@ -113,10 +125,10 @@ Each child view contains three collapsible sections: **Graph Settings**, **Previ
 | Setting | Options / Format | Default | Description |
 | :--- | :--- | :--- | :--- |
 | **Sub-App Name** | Free text (up to 100 chars) | Auto-named | Sets the child app's display name in Hubitat's **Apps** list and view headers. |
-| **Date Range** | `Latest Day`, `Latest Week`, `Latest Month`, `Latest Year`, `Specific Date Range...` | `Latest Day` | Time range of daily `.json` / `.json.gz` sensor files to load and render. |
-| **View Granularity** | `Raw (1m)`, `5-Minute Average`, `15-Minute Average`, `1-Hour Average` | `Raw (1m)` | Aggregates readings into 5, 15, or 60-minute averages for faster multi-week/month rendering. |
-| **Graph Smoothing** | `Off (Raw Data)`, `Light`, `Medium`, `High` | `Off` | Visual-only curve filter (raw data and Min/Max/Avg stats are never modified):<br>• **Off**: Exact readings.<br>• **Light**: Removes 1–3m sensor ticks (~7m median + moving average).<br>• **Medium**: Filters brief drafts/step noise (~15m median + weighted average).<br>• **High**: Broad ~30–45m median + weighted trend curve for multi-day views. |
-| **Y-Axis Scaling** | `Full Range`, `Adjusted Range (±10%)` | `Full Range` | `Full Range` starts at `0`; `Adjusted Range` frames `±10%` around visible min/max readings (ideal for room temperature & atmospheric pressure). |
+| **Date Range** | `Latest Day`, `Latest Week`, `Latest Month`, `Latest Year`, `Specific Date Range...` | `Latest Month` | Time range of daily `.json` / `.json.gz` sensor files to load and render. |
+| **View Granularity** | `Raw (1m)`, `5-Minute Average`, `15-Minute Average`, `1-Hour Average` | `1-Hour Average` | Aggregates readings into 5, 15, or 60-minute averages for faster multi-week/month rendering. |
+| **Graph Smoothing** | `Off (Raw Data)`, `Light`, `Medium`, `High` | `Off` | Visual-only curve filter for numeric streams (raw data and Min/Max/Avg stats are never modified):<br>• **Off**: Exact readings.<br>• **Light**: Removes 1–3m sensor ticks (~7m median + moving average).<br>• **Medium**: Filters brief drafts/step noise (~15m median + weighted average).<br>• **High**: Broad ~30–45m median + weighted trend curve for multi-day views. |
+| **Y-Axis Scaling** | `Full Range`, `Adjusted Range (±10%)` | `Adjusted Range (±10%)` | `Full Range` starts at `0`; `Adjusted Range` frames `±10%` around visible min/max readings (ideal for room temperature & atmospheric pressure). |
 | **Graph Titles** | `Show Titles`, `Hide Titles` | `Show Titles` | Shows or hides the title header above each sensor chart card. |
 | **Min / Max / Avg Stats** | `Show Stats`, `Hide Stats` | `Show Stats` | Shows or hides the **Min**, **Avg**, **Max**, and **Latest** summary badges on each chart card. |
 | **Crosshair / Synchronized Scrubbing** | `Enabled`, `Disabled` | `Enabled` | Draws a synchronized vertical time crosshair and simultaneous tooltips across all visible sensor charts when hovering any graph. |
@@ -127,8 +139,8 @@ Each child view contains three collapsible sections: **Graph Settings**, **Previ
 
 #### 2. Sensors Selection, Ordering, Custom Labels & Colors
 - **Drag-and-Drop Ordering**: Reorder sensor charts in the grid via drag handles.
-- **Per-View Visibility Toggle**: Choose exactly which tracked sensors appear in this specific view (e.g., one Sub-App for *Climate*, another for *Power & Energy*, another for *Battery Health*).
-- **Custom Title & Color Picker**: Assign custom display names and `#RRGGBB` hex colors per sensor stream.
+- **Per-View Visibility Toggle**: Choose exactly which tracked devices/sensors appear in this specific view (e.g., one Sub-App for *Climate*, another for *Power & Energy*, another for *Doors & Motion*, another for *Battery Health*).
+- **Custom Title & Color Picker**: Assign custom display names and `#RRGGBB` hex colors per stream.
 
 #### 3. Dashboard & External Embed URLs
 Every child view provides four ready-to-copy local hub URLs (authenticated with that child view's dedicated OAuth token):
@@ -138,6 +150,10 @@ Every child view provides four ready-to-copy local hub URLs (authenticated with 
 - **Fullscreen URL (Full Parameters)**: Full query-string interactive Chart.js URL.
 
 ---
+
+## Repository Policy
+
+This repository serves as an automated release mirror for **Hubitat Package Manager (HPM)** and is maintained directly from the author's local workspace. External Pull Requests and GitHub Issues are disabled.
 
 ## License
 

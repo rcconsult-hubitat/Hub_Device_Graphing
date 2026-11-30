@@ -1,12 +1,12 @@
 {
   "packageName": "Hub Sensor Graphing",
   "author": "Rasmus Christiansen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimumHEVersion": "2.3.9",
-  "dateReleased": "2026-11-27",
+  "dateReleased": "2026-11-30",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Sensor_Graphing/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Sensor_Graphing#readme",
-  "releaseNotes": "Initial HPM release of Hub Sensor Graphing and Hub Sensor Graphing View child app.",
+  "releaseNotes": "v1.1.0: Added 13 binary sensor & device capabilities (25 total capabilities with All/Numeric/Binary filter tabs), installOnOpen support, updated child view defaults (Latest Month, 1-Hour Average, Adjusted Y-Axis), and automatic credential redaction in logs.",
   "apps": [
     {
       "id": "c8f9d0e1-4a5b-4687-bb9c-0d1e2f3a4b08",
