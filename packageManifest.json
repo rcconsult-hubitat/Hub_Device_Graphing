@@ -1,12 +1,21 @@
 {
   "packageName": "Hub Device Graphing",
   "author": "Rasmus Christiansen",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "minimumHEVersion": "2.3.9",
-  "dateReleased": "2026-12-02",
+  "dateReleased": "2026-12-04",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Device_Graphing/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Device_Graphing#readme",
-  "releaseNotes": "v1.1.1: Renamed to Hub Device Graphing. Added room tracking with type/name/room filtering and sorting, smart device attribute verification, live backfill progress, and dramatically faster multi-month graph loading with browser caching.",
+  "releaseNotes": "v1.2.0: Added one-click dashboard pause/resume, an interactive Overview & Quick Guide with inline (?) help popups, one-click back navigation from Graphs, nested Graph Settings sections, weekly storage usage estimates, and faster page loading and compilation.",
+  "bundles": [
+    {
+      "id": "1a2b3c4d-1000-4a5b-8c9d-0e1f2a3b4c00",
+      "name": "Hub Device Graphing Libraries",
+      "namespace": "rcHubDeviceGraph",
+      "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Device_Graphing/main/Hub_Device_Graphing_Libraries.zip",
+      "required": true
+    }
+  ],
   "apps": [
     {
       "id": "c8f9d0e1-4a5b-4687-bb9c-0d1e2f3a4b08",
@@ -19,9 +28,9 @@
     },
     {
       "id": "d9a0e1f2-5b6c-4798-8c0d-1e2f3a4b5c09",
-      "name": "Hub Device Graphing View",
+      "name": "Hub Device Graphing Graph",
       "namespace": "rcHubDeviceGraph",
-      "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Device_Graphing/main/Hub_Device_Graphing_View.groovy",
+      "location": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Device_Graphing/main/Hub_Device_Graphing_Graph.groovy",
       "required": true,
       "oauth": true,
       "primary": false
