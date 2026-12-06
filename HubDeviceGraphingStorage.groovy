@@ -79,7 +79,9 @@ Boolean appendHubFileDirect(String fileName, byte[] newEntryBytes) {
     baos.flush()
     byte[] combinedBytes = baos.toByteArray()
     Boolean res = writeHubFileDirect(fileName, combinedBytes, true)
-    debugLog("Flushed ${newEntryBytes.length}B to ${fileName} (total ${combinedBytes.length}B, ok: ${res})")
+    if (isDebugEnabled()) {
+      debugLog("Flushed ${newEntryBytes.length}B to ${fileName} (total ${combinedBytes.length}B, ok: ${res})")
+    }
     return res
   } catch (Exception e) {
     errorLog("appendHubFileDirect failed for ${fileName}: ${e.message}")
@@ -171,7 +173,7 @@ void deleteHubFileDirect(String fileName, Boolean ignoreMissing = false) {
     debugLog("deleteHubFileDirect: Deleted ${fileName}")
   } catch (Exception e) {
     if (!ignoreMissing) {
-      debugLog("deleteHubFileDirect failed for ${fileName}: ${e.message}")
+      warnLog("deleteHubFileDirect failed for ${fileName}: ${e.message}")
     }
   }
 }
@@ -206,7 +208,9 @@ List<String> getActualHubFiles(Boolean forceRefresh = false) {
       MEMORY_CACHE.put("hubFileNames", [time: nowTime, data: fileNames])
       return fileNames
     }
-  } catch (Exception ignored) {}
+  } catch (Exception e) {
+    debugLog("getActualHubFiles query skipped: ${e.message}")
+  }
   if (state.cachedHubFiles instanceof List && !((List) state.cachedHubFiles).isEmpty()) {
     List<String> restored = ((List) state.cachedHubFiles).collect { it?.toString() }.findAll { isSafeFilename(it) }
     if (WRITE_BUFFER.containsKey(todayRaw) && !restored.contains(todayRaw)) {
@@ -302,17 +306,15 @@ byte[] gzipDecompressBytes(byte[] compressedBytes, int maxOutputBytes = 20971520
   }
 }
 
-String formatWeeklyStorageConsumption() {
+Double getWeeklyStorageConsumptionKb() {
   def raw = state?.avgWeeklyStorageKb
-  if (raw == null) return "--"
+  if (raw == null) return null
   try {
     double d = (raw as Number).doubleValue()
-    if (Double.isNaN(d) || Double.isInfinite(d) || d < 0.0d) return "--"
-    if (d == 0.0d) return "0 KB"
-    if (d == Math.rint(d)) return "${String.format(java.util.Locale.US, '%,d', (long) d)} KB"
-    return "${String.format(java.util.Locale.US, '%,.1f', d)} KB"
+    if (Double.isNaN(d) || Double.isInfinite(d) || d < 0.0d) return null
+    return d
   } catch (Exception ignored) {
-    return "--"
+    return null
   }
 }
 
@@ -436,7 +438,9 @@ void nightlyGzipCleanup() {
               if (columnarJson) {
                 payloadBytes = columnarJson.getBytes("UTF-8")
               }
-            } catch (Exception ignored) {}
+            } catch (Exception colEx) {
+              debugLog("nightlyGzipCleanup columnar conversion fallback for ${fName}: ${colEx.message}")
+            }
             byte[] compressed = gzipCompressBytes(payloadBytes)
             if (compressed && compressed.length > 0) {
               Boolean uploaded = writeHubFileDirect(gzJsonName, compressed)
@@ -962,8 +966,8 @@ Map importDeviceHistoryRetroactively() {
         streamsScanned: 0,
         availableDates: emptyDates,
         fileList      : emptyFiles,
-        filesCount    : emptyMetricFiles,
-        weeklyStorage : formatWeeklyStorageConsumption()
+        filesCount     : emptyMetricFiles,
+        weeklyStorageKb: getWeeklyStorageConsumptionKb()
       ]
     }
 
@@ -1056,8 +1060,8 @@ Map importDeviceHistoryRetroactively() {
         streamsScanned: totalSpecs,
         availableDates: curDates,
         fileList      : curFiles,
-        filesCount    : curMetricFiles,
-        weeklyStorage : formatWeeklyStorageConsumption()
+        filesCount     : curMetricFiles,
+        weeklyStorageKb: getWeeklyStorageConsumptionKb()
       ]
     }
 
@@ -1216,8 +1220,8 @@ Map importDeviceHistoryRetroactively() {
       dataRevision  : getDataRevision(),
       availableDates: updatedDates,
       fileList      : updatedFiles,
-      filesCount    : metricFilesCount,
-      weeklyStorage : formatWeeklyStorageConsumption()
+      filesCount     : metricFilesCount,
+      weeklyStorageKb: getWeeklyStorageConsumptionKb()
     ]
   } finally {
     String k = (app?.id ?: 0).toString()
@@ -1243,8 +1247,8 @@ def handleApiImportDeviceHistory() {
       dataRevision  : (res.dataRevision ?: getDataRevision()),
       availableDates: (res.availableDates ?: []),
       fileList      : (res.fileList ?: []),
-      filesCount    : (res.filesCount ?: 0),
-      weeklyStorage : (res.weeklyStorage ?: "--")
+      filesCount     : (res.filesCount ?: 0),
+      weeklyStorageKb: res.weeklyStorageKb
     ]))
   } catch (Exception e) {
     String errMsg = "${e.class?.simpleName ?: 'Exception'}: ${e.message ?: e.toString()}"

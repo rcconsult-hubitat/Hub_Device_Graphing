@@ -97,7 +97,7 @@ var fromStr = y + '-' + m + '-' + d;
 var filtered = this.availableDates.filter(function(dt) { return dt >= fromStr && dt <= latest; });
 return { from: filtered.length > 0 ? filtered[0] : this.availableDates[0], to: latest };
 },
-onLivePointPolled: async function(lastReadStr, recentLines) {
+onLivePointPolled: async function(recentLines) {
 var self = this;
 var latestAvailableDate = (self.availableDates && self.availableDates.length > 0) ? self.availableDates[self.availableDates.length - 1] : '';
 var includesLatestDate = (self.currentPreset !== 'custom') || (!latestAvailableDate) || (self.currentToDate >= latestAvailableDate);
@@ -107,13 +107,13 @@ if (!Array.isArray(incomingList) || incomingList.length === 0) return;
 incomingList.forEach(function(pt) {
 var existingIdx = -1;
 for (var idx = self.loadedDataPoints.length - 1; idx >= Math.max(0, self.loadedDataPoints.length - 30); idx--) {
-if (self.loadedDataPoints[idx].time === pt.time || self.loadedDataPoints[idx].epoch === pt.epoch) {
+if (self.loadedDataPoints[idx].epoch === pt.epoch || Math.floor(Number(self.loadedDataPoints[idx].epoch || 0) / 60000) === Math.floor(Number(pt.epoch || 0) / 60000)) {
 existingIdx = idx;
 break;
 }
 }
 if (existingIdx !== -1) {
-self.loadedDataPoints[existingIdx] = Object.assign({}, self.loadedDataPoints[existingIdx], pt);
+self.loadedDataPoints[existingIdx] = Object.assign(Object.create(self.getPointProto()), self.loadedDataPoints[existingIdx], pt);
 } else {
 self.loadedDataPoints.push(pt);
 }
@@ -125,11 +125,10 @@ mergeIncomingPoints(self.parseMetricContent(recentLines.join('\\n')));
 if (Array.isArray(self.pendingLines) && self.pendingLines.length > 0) {
 mergeIncomingPoints(self.parseMetricContent(self.pendingLines.join('\\n')));
 }
-if (lastReadStr && lastReadStr !== '--' && self.liveMetrics) {
-var newPoint = {
-epoch: Date.now(),
-time: lastReadStr
-};
+var liveEp = (self.liveMetrics && Number(self.liveMetrics.epoch) > 0) ? Number(self.liveMetrics.epoch) : 0;
+if (liveEp > 0 && self.liveMetrics) {
+var newPoint = Object.create(self.getPointProto());
+newPoint.epoch = liveEp;
 var hasAnyDeviceVal = false;
 for (var mk in self.liveMetrics) {
 if (Object.prototype.hasOwnProperty.call(self.liveMetrics, mk) && /^s_[a-zA-Z0-9]+_[a-zA-Z0-9]+\$/.test(mk)) {
@@ -142,8 +141,8 @@ hasAnyDeviceVal = true;
 }
 if (hasAnyDeviceVal) {
 var lastLoaded = self.loadedDataPoints.length > 0 ? self.loadedDataPoints[self.loadedDataPoints.length - 1] : null;
-if (lastLoaded && lastLoaded.time === newPoint.time) {
-self.loadedDataPoints[self.loadedDataPoints.length - 1] = Object.assign({}, lastLoaded, newPoint);
+if (lastLoaded && Math.floor(Number(lastLoaded.epoch || 0) / 60000) === Math.floor(liveEp / 60000)) {
+self.loadedDataPoints[self.loadedDataPoints.length - 1] = Object.assign(Object.create(self.getPointProto()), lastLoaded, newPoint);
 } else {
 self.loadedDataPoints.push(newPoint);
 }
@@ -161,10 +160,22 @@ var niceFrac = (frac <= 1) ? 1 : ((frac <= 2) ? 2 : ((frac <= 2.5) ? 2.5 : ((fra
 return Number((niceFrac * pow10).toPrecision(6));
 },
 computeYAxisConfig: function(k, allRawValues, gridColor, tickColor) {
+var self = this;
 var yAxisConfig = {
 grid: { color: gridColor },
 ticks: { color: tickColor }
 };
+var hasValues = Boolean(allRawValues && allRawValues.length > 0);
+var minVal = 0, maxVal = 0;
+if (hasValues) {
+minVal = allRawValues[0];
+maxVal = allRawValues[0];
+for (var vIdx = 1; vIdx < allRawValues.length; vIdx++) {
+var curVal = allRawValues[vIdx];
+if (curVal < minVal) minVal = curVal;
+if (curVal > maxVal) maxVal = curVal;
+}
+}
 var binMeta = this.getBinaryMeta ? this.getBinaryMeta(k) : null;
 if (binMeta) {
 var granMin = parseInt(this.currentGranularity, 10) || 1;
@@ -186,7 +197,7 @@ return '';
 }
 };
 }
-if (!allRawValues || allRawValues.length === 0) {
+if (!hasValues) {
 return {
 min: 0,
 max: 1,
@@ -195,12 +206,12 @@ grid: { color: gridColor },
 ticks: {
 stepSize: 0.25,
 color: tickColor,
-callback: function(v) { return Math.round(Number(v) * 100) + '%'; }
+callback: function(v) { return self.formatNumber(Math.round(Number(v) * 100), 0) + '%'; }
 }
 };
 }
-var bMin = Math.min.apply(null, allRawValues);
-var bMax = Math.max.apply(null, allRawValues);
+var bMin = minVal;
+var bMax = maxVal;
 if (this.currentYScale === 'adjusted' && bMax > bMin) {
 var bSpan = bMax - bMin;
 var bPadMin = Math.max(0, bMin - (bSpan * 0.10));
@@ -219,7 +230,7 @@ grid: { color: gridColor },
 ticks: {
 stepSize: Number(bStep.toFixed(4)),
 color: tickColor,
-callback: function(v) { return (Math.round(Number(v) * 1000) / 10) + '%'; }
+callback: function(v) { return self.formatNumber(Math.round(Number(v) * 1000) / 10, 1) + '%'; }
 }
 };
 }
@@ -231,18 +242,16 @@ grid: { color: gridColor },
 ticks: {
 stepSize: 0.25,
 color: tickColor,
-callback: function(v) { return Math.round(Number(v) * 100) + '%'; }
+callback: function(v) { return self.formatNumber(Math.round(Number(v) * 100), 0) + '%'; }
 }
 };
 }
-if (!allRawValues || allRawValues.length === 0) {
+if (!hasValues) {
 yAxisConfig.min = 0;
 yAxisConfig.max = 10;
 yAxisConfig.beginAtZero = true;
 return yAxisConfig;
 }
-var minVal = Math.min.apply(null, allRawValues);
-var maxVal = Math.max.apply(null, allRawValues);
 var attr = this.getDeviceAttrFromKey ? this.getDeviceAttrFromKey(k) : String(k || '');
 var isBoundedPercent = (attr === 'humidity' || attr === 'battery');
 var canBeNegative = (attr === 'temperature' || minVal < 0);
@@ -589,7 +598,8 @@ var firstEp = rawLen > 0 ? (rawPts[0].epoch || 0) : 0;
 var lastPt = rawLen > 0 ? rawPts[rawLen - 1] : null;
 var lastEp = lastPt ? (lastPt.epoch || 0) : 0;
 var lastVal = (lastPt && lastPt[k] !== undefined && lastPt[k] !== null) ? String(lastPt[k]) : '';
-var cacheSig = gran + '|' + smoothingMode + '|' + rawLen + '|' + firstEp + '|' + lastEp + '|' + lastVal;
+var tfTag = String(self.hubTimeFormat || window._rcHubTimeFormat || '24');
+var cacheSig = gran + '|' + smoothingMode + '|' + tfTag + '|' + rawLen + '|' + firstEp + '|' + lastEp + '|' + lastVal;
 if (!self._seriesCache) self._seriesCache = {};
 var hit = self._seriesCache[k];
 if (hit && hit.sig === cacheSig) {
@@ -968,7 +978,7 @@ if (minLblEl) minLblEl.textContent = 'Events:';
 if (avgLblEl) avgLblEl.textContent = 'Last:';
 if (prepZero.binRawCount > 0) {
 if (maxEl) maxEl.textContent = self.formatNumber(prepZero.binActivePct) + '%';
-if (minEl) minEl.textContent = String(prepZero.binTransitions);
+if (minEl) minEl.textContent = self.formatNumber(prepZero.binTransitions, 0);
 if (avgEl) avgEl.textContent = prepZero.binLastState;
 } else {
 if (maxEl) maxEl.textContent = '--';
@@ -1069,7 +1079,7 @@ if (minLblEl) minLblEl.textContent = 'Events:';
 if (avgLblEl) avgLblEl.textContent = 'Last:';
 if (prep.binRawCount > 0) {
 if (maxEl) maxEl.textContent = self.formatNumber(prep.binActivePct) + '%';
-if (minEl) minEl.textContent = String(prep.binTransitions);
+if (minEl) minEl.textContent = self.formatNumber(prep.binTransitions, 0);
 if (avgEl) avgEl.textContent = prep.binLastState;
 } else {
 if (maxEl) maxEl.textContent = '--';
@@ -1157,7 +1167,7 @@ var gMin = parseInt(self.currentGranularity, 10) || 1;
 if (gMin <= 1) {
 lbl += (yv >= 0.5) ? bm[1] : bm[0];
 } else {
-lbl += (Math.round(yv * 1000) / 10) + '% ' + bm[1];
+lbl += self.formatNumber(Math.round(yv * 1000) / 10, 1) + '% ' + bm[1];
 }
 } else {
 var uStr = (self.metricUnits && self.metricUnits[k]) ? (' ' + self.metricUnits[k]) : '';
@@ -1282,6 +1292,7 @@ String getChildStandaloneBundleJs() {
         b.append(getSubAppJsPrelude())
         b.append("\nwindow._rcMountDeviceStandalone_${CHILD_STATIC_VERSION} = function(boot) {\n")
         b.append("if (boot && boot.hubTimeZone) window._rcHubTimeZone = boot.hubTimeZone;\n")
+        b.append("if (boot && boot.hubTimeFormat) window._rcHubTimeFormat = boot.hubTimeFormat;\n")
         b.append(stripLibraryMarkers("""
 var StandaloneApp = Object.assign({
 dataRevision: 1,
@@ -1362,10 +1373,12 @@ String generateStandaloneHtml(Map savedConfigMap = null) {
     Boolean includeZoom = (savedConfigMap?.zoom?.toString() == "true" || params?.zoom?.toString() == "true")
     Integer dataRev = (boot.dataRevision ?: 1) as Integer
     String hubTz = (boot.hubTimeZone ?: "UTC").toString()
+    String hubTimeFormat = (boot.hubTimeFormat ?: "24").toString()
 
     String bootJson = safeInlineJson([
         parentId          : (boot.parentId ?: "").toString(),
         hubTimeZone       : hubTz,
+        hubTimeFormat     : hubTimeFormat,
         dataRevision      : dataRev,
         queryTokenEnc     : tokenEnc,
         apiFilePath       : apiFilePath,
@@ -1433,6 +1446,7 @@ String getChildSvgBundleJs() {
         b.append(getSubAppJsPrelude())
         b.append("\nwindow._rcMountDeviceSvg_${CHILD_STATIC_VERSION} = function(boot) {\n")
         b.append("if (boot && boot.hubTimeZone) window._rcHubTimeZone = boot.hubTimeZone;\n")
+        b.append("if (boot && boot.hubTimeFormat) window._rcHubTimeFormat = boot.hubTimeFormat;\n")
         b.append(stripLibraryMarkers("""
 var SvgExportApp = Object.assign({
 dataRevision: 1,
@@ -1495,14 +1509,17 @@ var colsCount = self.sanitizeCols ? self.sanitizeCols(self.layoutCols || self.cu
 var rowsCount = Math.ceil(active.length / colsCount);
 var cardW = (colsCount === 1) ? 800 : ((colsCount === 2) ? 580 : 480);
 var cardH = 400;
-var hRaw = String(self.customHeight || '').trim();
-if (/%\$/.test(hRaw)) {
+var hRaw = String(self.customHeight || '').trim().toLowerCase();
+if (hRaw.slice(-1) === '%' || hRaw.slice(-2) === 'vh') {
 var pctVal = Math.max(0, Math.min(100, parseFloat(hRaw) || 0));
 if (pctVal <= 0) {
 container.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1" width="100%" height="0"></svg>';
 return;
 }
 cardH = Math.max(100, Math.round(760 * (pctVal / 100)));
+} else if (hRaw.slice(-3) === 'rem' || hRaw.slice(-2) === 'em') {
+var emVal = Math.max(1, parseFloat(hRaw) || 20);
+cardH = Math.max(100, Math.min(10000, Math.round(emVal * 16)));
 } else {
 var parsedH = parseInt(hRaw, 10);
 if (!isNaN(parsedH) && parsedH >= 100) {
@@ -1538,7 +1555,7 @@ var prep = self.getPreparedMetricSeries(k);
 var statsSubtitle = '';
 if (displayBadges) {
 if (prep.isBinary && prep.binMeta && prep.binRawCount > 0) {
-statsSubtitle = prep.binMeta[1] + ': ' + self.formatNumber(prep.binActivePct) + '%   |   Events: ' + prep.binTransitions + '   |   Last: ' + prep.binLastState;
+statsSubtitle = prep.binMeta[1] + ': ' + self.formatNumber(prep.binActivePct) + '%   |   Events: ' + self.formatNumber(prep.binTransitions, 0) + '   |   Last: ' + prep.binLastState;
 } else if (!prep.isBinary && prep.validRawValues.length > 0) {
 statsSubtitle = 'Max: ' + self.formatNumber(prep.maxVal) + '   |   Min: ' + self.formatNumber(prep.minVal) + '   |   Avg: ' + self.formatNumber(prep.avgVal);
 }
@@ -1663,10 +1680,12 @@ String generateSvgHtml(Map savedConfigMap = null) {
     Boolean collectionDisabled = (boot.collectionDisabled == true)
     Integer dataRev = (boot.dataRevision ?: 1) as Integer
     String hubTz = (boot.hubTimeZone ?: "UTC").toString()
+    String hubTimeFormat = (boot.hubTimeFormat ?: "24").toString()
 
     String bootJson = safeInlineJson([
         parentId          : (boot.parentId ?: "").toString(),
         hubTimeZone       : hubTz,
+        hubTimeFormat     : hubTimeFormat,
         dataRevision      : dataRev,
         queryTokenEnc     : tokenEnc,
         apiFilePath       : apiFilePath,

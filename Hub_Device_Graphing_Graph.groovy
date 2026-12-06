@@ -4,13 +4,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
 @Field static ConcurrentHashMap<String, String> CHILD_STATIC_CACHE = new ConcurrentHashMap<String, String>()
-@Field static final String CHILD_STATIC_VERSION = "s27"
+@Field static final String CHILD_STATIC_VERSION = "s29"
 @Field static final Pattern LIB_MARKER_PATTERN = ~/ \/\/ library marker [A-Za-z0-9_.:-]+, line \d+/
 @Field static final Pattern LINE_EDGE_WS_PATTERN = ~/(?m)^[ \t]+|[ \t]+$/
 @Field static final Pattern BLANK_LINES_PATTERN = ~/\r?\n(?:\r?\n)+/
 @Field static final Pattern DEVICE_KEY_PATTERN = ~/^s_[a-zA-Z0-9]+_[a-zA-Z0-9]+$/
 @Field static final Pattern HEX_COLOR_PATTERN = ~/^#[0-9a-fA-F]{6}$/
-@Field static final Pattern CSS_HEIGHT_PATTERN = ~/^\d+(\.\d+)?(px|%|vh|rem|em)?$/
+@Field static final Pattern HEIGHT_SETTING_PATTERN = ~/^(-?\d+(?:\.\d+)?)\s*(px|%|vh|rem|em)?$/
 @Field static final Pattern ISO_DATE_PATTERN = ~/^\d{4}-\d{2}-\d{2}$/
 @Field static final Pattern UNSAFE_LABEL_CHARS_PATTERN = ~/[\r\n<>]/
 @Field static final Pattern LOG_TOKEN_REDACT_PATTERN = Pattern.compile('(?i)(access_token|editor_key|token|api_key|apikey|secret|password|authorization)=([^\\s&",;\']+)')
@@ -80,13 +80,15 @@ void prewarmChildStaticCaches() {
         getChildEditorBundleJs()
         getChildStandaloneBundleJs()
         getChildSvgBundleJs()
-    } catch (Exception ignored) {}
+    } catch (Exception e) {
+        debugLog("prewarmChildStaticCaches skipped: ${e.message}")
+    }
 }
 
 String normalizeHeightSetting(def rawInput, String fallback = "320px") {
     String trimmed = (rawInput != null ? rawInput.toString() : "").trim()
     if (!trimmed) return fallback
-    def m = (trimmed.toLowerCase() =~ /^(-?\d+(?:\.\d+)?)\s*(px|%|vh|rem|em)?$/)
+    def m = HEIGHT_SETTING_PATTERN.matcher(trimmed.toLowerCase())
     if (!m.matches()) return fallback
     double numVal = 320.0d
     try {
@@ -244,8 +246,9 @@ Map sanitizeViewConfigPayload(def reqData, Map existingCfg = null, Integer viewN
     List<String> orderList = (rawOrder instanceof List)
         ? rawOrder.collect { it.toString().trim() }.findAll { validMetricKeys.contains(it) }
         : []
+    Set<String> seenOrder = new HashSet<String>(orderList)
     validMetricKeys.each { String k ->
-        if (!orderList.contains(k)) orderList << k
+        if (seenOrder.add(k)) orderList << k
     }
 
     Map<String, String> cleanColors = [:]

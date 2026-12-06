@@ -118,7 +118,7 @@ Units are automatically resolved from each device's live state (with automatic `
 - **Graph Management**:
   - View (with configuration summary pills and **Visible Graphs** per card), click to open, or **Delete** saved **Hub Device Graphing Graph** instances.
   - Create a new Graph by entering an optional name and clicking **Save** or **Save and Open Graph**.
-- **Live Values**: Real-time table displaying the latest reading/state and unit for every selected stream.
+- **Live Values**: Real-time table displaying the latest reading/state and unit for every selected stream, formatted with your Hubitat `12h`/`24h` time format and browser-locale thousand/decimal markers.
 - **File Management**:
   - **Export Device Data**: Choose a `From` / `To` date range and export device time-series data to **JSON** or **CSV**.
   - **Import Device Data**: Upload external `.json` or `.csv` files into Hubitat File Manager (merges records by timestamp, overwriting duplicate timestamps with imported entries).
@@ -152,7 +152,7 @@ Each child Graph includes a top-bar **`←` Back to Hub Device Graphing** button
 - **Instant Filtering**: Filter streams by **Types** (multi-select dropdown), **Rooms** (multi-select dropdown), and **Free Text** (matching type, device name, or room).
 - **Sorting & Direct Preview Drag-and-Drop**: Sort by **Custom**, **Type**, **Name**, or **Room**, drag rows in the list, or drag the `⠿` handle in the upper-left corner of any rendered chart card directly inside **Preview** to reorder graphs visually.
 - **Custom Labels, Colors & Reset**: Customize each graph's title and `#RRGGBB` hex color (with right-aligned **Type** and **Room** badges), or click **Reset to Default** to restore defaults.
-- **Instant Auto-Save, Live Auto-Refresh & Smart Rendering**: All changes save automatically in the background; open Preview, Fullscreen, and SVG views poll live 1-minute readings (pausing when the tab is hidden); ranges >1,000 points use peak-preserving **LTTB downsampling**; percentage metrics (`%`) clamp cleanly to `0–100%`; and `Graph Height` supports **Up / Down** arrow key accelerating steps.
+- **Instant Auto-Save, Live Auto-Refresh & Regional Formatting**: All changes save automatically in the background; open Preview, Fullscreen, and SVG views poll live 1-minute readings (pausing when the tab is hidden), format timestamps and numbers to match your Hubitat `12h`/`24h` clock and browser locale (`DD/MM` vs. `MM/DD`, thousand/decimal separators), downsample ranges >1,000 points with peak-preserving **LTTB**, clamp percentage metrics (`%`) to `0–100%`, and support **Up / Down** arrow key steps on `Graph Height`.
 
 #### 3. Dashboard Embedding: Shortlinks vs. URL Parameters
 Every Graph provides ready-to-copy **Fullscreen** (interactive Chart.js) and **SVG** (`2x` HiDPI responsive `<svg>`) URLs in two modes:

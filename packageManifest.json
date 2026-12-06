@@ -1,12 +1,12 @@
 {
   "packageName": "Hub Device Graphing",
   "author": "Rasmus Christiansen",
-  "version": "1.2.0",
-  "minimumHEVersion": "2.3.9",
-  "dateReleased": "2026-12-04",
+  "version": "1.2.1",
+  "minimumHEVersion": "2.4.0",
+  "dateReleased": "2026-12-06",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Device_Graphing/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Device_Graphing#readme",
-  "releaseNotes": "v1.2.0: Added one-click dashboard pause/resume, an interactive Overview & Quick Guide with inline (?) help popups, one-click back navigation from Graphs, nested Graph Settings sections, weekly storage usage estimates, and faster page loading and compilation.",
+  "releaseNotes": "v1.2.1: Aligned graph timestamps and Last Read times with your Hubitat 12h/24h clock setting and browser date format, aligned weekly storage and binary percentage labels with your browser's thousand/decimal format, and improved multi-month raw graph reliability.",
   "bundles": [
     {
       "id": "1a2b3c4d-1000-4a5b-8c9d-0e1f2a3b4c00",

@@ -9,7 +9,7 @@ import java.util.zip.GZIPOutputStream
 @Field static ConcurrentHashMap<String, List<String>> WRITE_BUFFER = new ConcurrentHashMap<String, List<String>>()
 @Field static ConcurrentHashMap<String, Map> HYBRID_EVENT_WINDOW = new ConcurrentHashMap<String, Map>()
 @Field static ConcurrentHashMap<String, Map> BACKFILL_STATUS = new ConcurrentHashMap<String, Map>()
-@Field static final String STATIC_BUNDLE_VERSION = "s46"
+@Field static final String STATIC_BUNDLE_VERSION = "s48"
 @Field static final Pattern LIB_MARKER_PATTERN = ~/ \/\/ library marker [A-Za-z0-9_.:-]+, line \d+/
 @Field static final Pattern LINE_EDGE_WS_PATTERN = ~/(?m)^[ \t]+|[ \t]+$/
 @Field static final Pattern BLANK_LINES_PATTERN = ~/\r?\n(?:\r?\n)+/
@@ -151,7 +151,7 @@ Boolean isConstantTimeTokenValid(String providedToken) {
 }
 
 Boolean isSafeFilename(String fileName) {
-  return (fileName != null && (fileName ==~ SAFE_FILE_NAME_PATTERN))
+  return (fileName != null && !fileName.contains("..") && (fileName ==~ SAFE_FILE_NAME_PATTERN))
 }
 
 Boolean isMetricFilename(String fileName) {
@@ -183,6 +183,16 @@ void appButtonHandler(String btn) {
       errorLog("Failed to regenerate token: ${e.message}")
     }
   }
+}
+
+String getHubTimeFormat() {
+  String tf = ""
+  try {
+    tf = (location?.getTimeFormat() ?: "24").toString().trim()
+  } catch (Exception ignored) {
+    tf = "24"
+  }
+  return (tf == "12" || tf.contains("12") || tf.toLowerCase().contains("a")) ? "12" : "24"
 }
 
 Boolean isBinaryAttr(String attr) {
@@ -393,11 +403,6 @@ Map<String, String> buildActiveMetricOptions() {
 
 Map<String, String> buildActiveMetricUnits() {
   return new LinkedHashMap<String, String>((Map<String, String>) getDeviceMetadataBundle().unitMap)
-}
-
-Map<String, Map> buildActiveMetricMeta() {
-  Map rawMeta = (Map) getDeviceMetadataBundle().metricMeta
-  return rawMeta != null ? new LinkedHashMap<String, Map>(rawMeta) : new LinkedHashMap<String, Map>()
 }
 
 Integer countUniqueSelectedDevices() {
@@ -645,6 +650,7 @@ Map getSubAppBootstrapData(Long childId = null, Map cfg = null) {
     dataRevision           : getDataRevision(),
     staticVersion          : STATIC_BUNDLE_VERSION,
     hubTimeZone            : ((location.timeZone ?: TimeZone.getDefault()).ID ?: "UTC").toString().replace("'", ""),
+    hubTimeFormat          : getHubTimeFormat(),
     metricOptions          : metricOpts,
     metricUnits            : unitOpts,
     metricMeta             : metaOpts,
@@ -693,7 +699,9 @@ void installed() {
   if (!state.accessToken) {
     try {
       createAccessToken()
-    } catch (Exception ignored) {}
+    } catch (Exception e) {
+      warnLog("Failed to generate OAuth token (verify OAuth is enabled in Apps Code): ${e.message}")
+    }
   }
   ensureInitialInstallDefaults()
   initialize()
@@ -706,7 +714,9 @@ void updated() {
   if (!state.accessToken) {
     try {
       createAccessToken()
-    } catch (Exception ignored) {}
+    } catch (Exception e) {
+      warnLog("Failed to generate OAuth token (verify OAuth is enabled in Apps Code): ${e.message}")
+    }
   }
   unschedule()
   unsubscribe()
@@ -842,15 +852,6 @@ Number compactDeviceValOrNull(String attr, def rawVal, int decimals = 2) {
   return d
 }
 
-Number compactMetricNumOrNull(def rawVal, int decimals = 2) {
-  Double parsed = parseNumericDeviceValue(rawVal)
-  if (parsed == null) return null
-  double d = parsed.round(decimals)
-  if (d == 0.0d) return 0
-  if (d == Math.rint(d)) return (long) d
-  return d
-}
-
 synchronized void recordHybridWindowEvent(String key, double dVal) {
   Map prev = HYBRID_EVENT_WINDOW.get(key)
   if (prev == null) {
@@ -878,11 +879,10 @@ void handleDeviceEvent(evt) {
   Number compactVal = compactDeviceValOrNull(attr, dVal, 2)
   Map cachedLatest = MEMORY_CACHE.get("latestMetrics")
   if (cachedLatest?.data instanceof Map && compactVal != null) {
-    TimeZone tz = location.timeZone ?: TimeZone.getDefault()
-    String tsLabel = new Date(nowTime).format("MM/dd HH:mm", tz)
     Map updated = new LinkedHashMap((Map) cachedLatest.data)
     updated[key] = compactVal
-    updated.lastRead = tsLabel
+    updated.epoch = nowTime
+    updated.remove("lastRead")
     MEMORY_CACHE.put("latestMetrics", [time: nowTime, data: updated])
   }
 }
@@ -1177,7 +1177,7 @@ def readLatestDeviceAttrValue(def dev, String attr, Boolean skipCache = false) {
 }
 
 Map fetchCurrentMetricValues(Boolean forceLiveRead = false) {
-  Map metrics = [lastRead: "--"]
+  Map metrics = [epoch: 0L]
 
   Map cachedLatest = MEMORY_CACHE.get("latestMetrics")
   if (cachedLatest?.data instanceof Map) {
@@ -1186,6 +1186,7 @@ Map fetchCurrentMetricValues(Boolean forceLiveRead = false) {
     metrics.putAll((Map) state.latestMetrics)
     MEMORY_CACHE.put("latestMetrics", [time: now(), data: new LinkedHashMap(state.latestMetrics as Map)])
   }
+  metrics.remove("lastRead")
 
   List<Map> specs = buildActiveDeviceSpecs()
   specs.each { Map spec ->
@@ -1204,9 +1205,8 @@ Map fetchCurrentMetricValues(Boolean forceLiveRead = false) {
     } catch (Exception ignored) {}
   }
 
-  if ((metrics.lastRead == null || metrics.lastRead == "--") && specs.size() > 0) {
-    TimeZone tz = location.timeZone ?: TimeZone.getDefault()
-    metrics.lastRead = new Date(now()).format("MM/dd HH:mm", tz)
+  if (!metrics.epoch && specs.size() > 0) {
+    metrics.epoch = now()
   }
 
   return metrics
@@ -1305,7 +1305,6 @@ void takeMeasurement() {
     TimeZone tz = location.timeZone ?: TimeZone.getDefault()
     Date nowDate = new Date(nowTime)
     String dateKey = nowDate.format("yyyy-MM-dd", tz)
-    String timestamp = nowDate.format("MM/dd HH:mm", tz)
 
     Map prevRecorded = [:]
     Map cachedPrev = MEMORY_CACHE.get("lastRecordedDeviceVals")
@@ -1357,7 +1356,7 @@ void takeMeasurement() {
       }
     }
 
-    latestMap.lastRead = timestamp
+    latestMap.epoch = nowTime
     MEMORY_CACHE.put("lastRecordedDeviceVals", [time: nowTime, data: new LinkedHashMap(latestMap)])
     MEMORY_CACHE.put("latestMetrics", [time: nowTime, data: latestMap])
 
@@ -1381,7 +1380,9 @@ void takeMeasurement() {
       state.knownDates.sort()
     }
 
-    debugLog("takeMeasurement: Recorded ${recordedCount} sensor value(s) (${hybridCount} via live events) for ${timestamp} -> ${fileName}")
+    if (isDebugEnabled()) {
+      debugLog("takeMeasurement: Recorded ${recordedCount} sensor value(s) (${hybridCount} via live events) for ${dateKey} -> ${fileName}")
+    }
   } catch (Exception e) {
     errorLog("takeMeasurement exception: ${e.message}")
   }

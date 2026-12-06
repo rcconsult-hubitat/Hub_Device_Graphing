@@ -1,0 +1,20 @@
+# Changelog — Hub Device Graphing
+
+All notable user-facing changes to **Hub Device Graphing** (`rcHubDeviceGraph`) are documented in this file.
+
+## [1.2.1] - 2026-12-06
+
+- **Hubitat 12h/24h Clock & Regional Date Alignment**: Graph timelines, hover tooltips, SVG exports, and dashboard `Last Read` times now automatically follow your Hubitat **12-hour / 24-hour** time format and your browser's **DD/MM** or **MM/DD** date order.
+- **Consistent Regional Thousand & Decimal Separators**: Aligned weekly storage estimates (`KB`) and aggregated binary duty-cycle (`%`) axis labels and tooltips with your browser's thousand and decimal formatting.
+- **Large Raw Time-Range Reliability**: Hardened Y-axis range calculations for smooth, reliable rendering across multi-month `Raw (1m)` views.
+
+## [1.2.0] - 2026-12-04
+
+- **Dashboard Pause / Resume Toggle**: Added one-click collection and Graph pause/resume controls directly on the main dashboard.
+- **Interactive Overview & Quick Guide**: Added a top-bar **Overview & Quick Guide** and inline **(?)** help popups across settings and Graph controls.
+- **Faster Navigation & Modular Packaging**: Added one-click back navigation from child Graphs, nested Graph Settings sections, weekly storage usage estimates, and modular `#include` library bundle packaging for faster page loads and compilation.
+- **Child Sub-App Rename**: Renamed child sub-app display title from *View* to *Graph* while preserving existing HPM UUIDs and OAuth tokens for seamless in-place upgrades.
+
+## [1.0.0] - 2026-11-30
+
+- **Initial Public HPM Release**: Long-term local graphing across 25 Hubitat numeric and binary device/sensor capabilities with Hybrid Event + 1-minute collection, Hubitat history backfill, non-destructive smoothing, interactive Fullscreen and `2x` HiDPI SVG dashboard views, shortlink and URL-parameter overrides, and Hubitat UI2 light/dark theme styling.

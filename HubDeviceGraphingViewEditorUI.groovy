@@ -361,6 +361,7 @@ String getChildEditorBundleJs() {
         b.append(getSubAppJsPrelude())
         b.append("\nwindow._rcMountDeviceChildEditor_${CHILD_STATIC_VERSION} = function(boot) {\n")
         b.append("if (boot && boot.hubTimeZone) window._rcHubTimeZone = boot.hubTimeZone;\n")
+        b.append("if (boot && boot.hubTimeFormat) window._rcHubTimeFormat = boot.hubTimeFormat;\n")
         b.append(stripLibraryMarkers("""
 var ChildEditorApp = Object.assign({
 dataRevision: 1,
@@ -372,7 +373,6 @@ metricOrder: [],
 metricVisibility: {},
 metricColors: {},
 metricCustomLabels: {},
-draggedIndex: null,
 userEditedSubAppName: false,
 enableZoomPan: false,
 enableSyncScrub: true,
@@ -439,6 +439,7 @@ String renderSubAppPageHtml(Long childId, String childToken, Map cfg) {
     Boolean includeZoom = (cfg?.zoom?.toString() == "true")
     Integer dataRev = (boot.dataRevision ?: 1) as Integer
     String hubTz = (boot.hubTimeZone ?: "UTC").toString()
+    String hubTimeFormat = (boot.hubTimeFormat ?: "24").toString()
     String childIdStr = childId.toString()
     String parentIdStr = (boot.parentId ?: "").toString()
     String tokenEnc = URLEncoder.encode((childToken ?: "").toString(), "UTF-8")
@@ -491,6 +492,7 @@ String renderSubAppPageHtml(Long childId, String childToken, Map cfg) {
         parentId               : parentIdStr,
         installCommitted       : (state.installCommitted == true),
         hubTimeZone            : hubTz,
+        hubTimeFormat          : hubTimeFormat,
         dataRevision           : dataRev,
         suiteTitle             : "Hub Device Graphing",
         appTypeName            : "Hub Device Graphing Graph",
@@ -651,7 +653,7 @@ String renderSharedGraphSettingsAccordionHtml() {
 <div class="flex flex-column gap-1">
 <label for="showStatsSelector" class="font-bold pl-2 flex align-items-center">
 <span>Min / Max / Avg Stats</span>
-<span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question"></i><span class="rc-help-popup">Show or hide the Minimum, Average, Maximum, and Latest summary badges on each graph card.</span></span>
+<span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question"></i><span class="rc-help-popup">Show or hide summary badges on each graph card (Max, Min, and Avg on numeric graphs; Active %, Events, and Last state on binary graphs).</span></span>
 </label>
 <select id="showStatsSelector" class="p-inputtext p-component w-full border-round-3xl" data-pc-name="inputtext" data-pc-section="root">
 <option value="true" selected>Show Stats</option>
@@ -710,7 +712,7 @@ String renderSharedGraphSettingsAccordionHtml() {
 <div class="flex flex-column gap-1">
 <label for="fsHeightInput" class="font-bold pl-2 flex align-items-center">
 <span>Graph Height</span>
-<span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question"></i><span class="rc-help-popup">Height of each graph in px (min 100px) or % (0% to 100% of viewport). Tap or hold Up/Down arrow keys to adjust in 1px / 1% steps with accelerating speed.</span></span>
+<span class="rc-help-trigger" tabindex="0"><i class="fa-regular fa-circle-question"></i><span class="rc-help-popup">Height of each graph in px (min 100px), % or vh (0 to 100% of viewport), rem, or em. Tap or hold Up/Down arrow keys to adjust in 1-unit steps with accelerating speed.</span></span>
 </label>
 <input type="text" id="fsHeightInput" class="p-inputtext p-component w-full border-round-3xl" value="320px" placeholder="e.g. 320px or 50%" aria-label="Graph Height" data-pc-name="inputtext" data-pc-section="root">
 </div>
