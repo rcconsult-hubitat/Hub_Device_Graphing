@@ -112,9 +112,9 @@ align-items: center;
 gap: 0.6rem;
 margin-top: 0.5rem;
 padding: 0.6rem 0.75rem;
-background-color: var(--surface-card, #ffffff);
-border: 1px solid var(--surface-border, #dee2e6);
-border-radius: 0.5rem;
+background-color: var(--surface-card, var(--bg-primary));
+border: 1px solid var(--surface-border, var(--border-color));
+border-radius: var(--border-radius, 0.5rem);
 }
 .rc-date-range-inline .p-dropdown {
 flex: 1 1 0;
@@ -151,9 +151,9 @@ flex-wrap: nowrap;
 gap: 0.5rem;
 padding: 0.45rem 0.75rem;
 margin-bottom: 0;
-border: 1px solid var(--surface-border, #dee2e6);
-border-radius: 0.5rem;
-background-color: var(--surface-card, #ffffff);
+border: 1px solid var(--surface-border, var(--border-color));
+border-radius: var(--border-radius, 0.5rem);
+background-color: var(--surface-card, var(--bg-primary));
 cursor: grab;
 user-select: none;
 box-shadow: none !important;
@@ -164,26 +164,28 @@ background-color: var(--surface-hover, rgba(0, 0, 0, 0.03));
 }
 .metric-item-row.dragging { opacity: 0.45; border: 1px dashed var(--primary-color, #3f51b5); }
 .metric-item-row.drag-over { border-top: 2px solid var(--primary-color, #3f51b5); }
-.metric-item-left { display: flex; align-items: center; gap: 0.5rem; flex: 0 1 auto; min-width: 0; }
+.metric-item-left { display: flex; align-items: center; gap: 0.65rem; flex: 0 1 auto; min-width: 0; }
+.metric-item-row .p-inputswitch { margin-right: 0.15rem; flex-shrink: 0; }
 .metric-item-right { display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem; margin-left: auto; flex-shrink: 0; }
 input.p-inputtext.metric-title-input, .metric-title-input {
 width: 230px !important;
 max-width: 250px !important;
 min-width: 115px !important;
 flex: 0 1 230px !important;
-height: 2rem !important;
-padding: 0.25rem 0.65rem !important;
-font-size: 0.86rem !important;
+height: 2.2rem !important;
+min-height: 2.2rem !important;
+padding: 0.3rem 0.75rem !important;
+font-size: 0.875rem !important;
 box-sizing: border-box !important;
 }
 .rc-metric-filter-bar {
 display: flex;
-flex-wrap: nowrap;
+flex-wrap: wrap;
 align-items: center;
-gap: 0.4rem;
-padding: 0.6rem 0.75rem;
-border-radius: 0.65rem;
-border: 1px solid var(--surface-border, #dee2e6);
+gap: 0.5rem;
+padding: 0.6rem 0.85rem;
+border-radius: var(--border-radius, 0.5rem);
+border: 1px solid var(--surface-border, var(--border-color));
 background: var(--surface-ground, rgba(128, 128, 128, 0.06));
 }
 .rc-metric-filter-bar > span {
@@ -192,20 +194,23 @@ flex: 0 0 auto;
 }
 .rc-metric-filter-bar .p-dropdown.rc-pv-dropdown-compact {
 height: 2.2rem !important;
+min-height: 2.2rem !important;
 width: auto !important;
-min-width: 0 !important;
-max-width: 195px !important;
+min-width: 170px !important;
+max-width: 260px !important;
 flex: 0 0 auto !important;
+flex-shrink: 0;
 }
 .rc-metric-filter-bar .p-dropdown.rc-pv-dropdown-compact .p-dropdown-label {
 width: auto !important;
-flex: 0 1 auto !important;
-padding: 0.32rem 0.1rem 0.32rem 0.75rem !important;
-font-size: 0.85rem !important;
-line-height: 1.25 !important;
+flex: 1 1 auto !important;
+padding: 0.35rem 0.2rem 0.35rem 0.85rem !important;
+font-size: 0.875rem !important;
+line-height: 1.3 !important;
+color: var(--text-color, var(--text-primary)) !important;
 }
 .rc-metric-filter-bar .p-dropdown.rc-pv-dropdown-compact .p-dropdown-trigger {
-width: 1.85rem !important;
+width: 2rem !important;
 }
 .rc-metric-search-wrap {
 position: relative;
@@ -222,18 +227,17 @@ flex: 1 1 180px;
 .rc-metric-search-wrap > i.rc-search-icon {
 position: absolute;
 left: 0.8rem;
-color: var(--text-color-secondary, #6c757d);
+color: var(--text-color-secondary, var(--text-secondary));
 font-size: 0.82rem;
 pointer-events: none;
 z-index: 2;
 }
 input.p-inputtext.rc-metric-search-input, .rc-metric-search-input {
-padding-left: 2.25rem !important;
-padding-right: 1.9rem !important;
-padding-top: 0.35rem !important;
-padding-bottom: 0.35rem !important;
-font-size: 0.86rem !important;
+padding: 0.35rem 1.9rem 0.35rem 2.25rem !important;
+font-size: 0.875rem !important;
 height: 2.2rem !important;
+min-height: 2.2rem !important;
+border-radius: 1.5rem !important;
 width: 100% !important;
 box-sizing: border-box !important;
 }
@@ -242,7 +246,7 @@ position: absolute;
 right: 0.5rem;
 background: transparent !important;
 border: none !important;
-color: var(--text-color-secondary, #6c757d);
+color: var(--text-color-secondary, var(--text-secondary));
 cursor: pointer;
 padding: 0.2rem;
 display: none;
@@ -252,7 +256,17 @@ line-height: 1;
 font-size: 0.82rem;
 }
 .rc-metric-search-clear:hover {
-color: var(--text-color, #212529);
+color: var(--text-color, var(--text-primary));
+}
+#resetMetricListBtn {
+font-size: 0.875rem !important;
+padding: 0 0.85rem !important;
+height: 2.2rem !important;
+min-height: 2.2rem !important;
+white-space: nowrap !important;
+width: auto !important;
+min-width: 0 !important;
+margin-left: auto;
 }
 @media (max-width: 720px) {
 .metric-item-row { flex-wrap: wrap; }
@@ -295,11 +309,11 @@ cursor: grab;
 }
 .chart-card-main {
 position: relative;
-background: var(--surface-card, #ffffff);
-border-radius: 0.5rem;
+background: var(--surface-card, var(--bg-primary));
+border-radius: var(--border-radius, 0.5rem);
 padding: 0.85rem 1rem;
 margin-bottom: 0.85rem;
-border: 1px solid var(--surface-border, #dee2e6);
+border: 1px solid var(--surface-border, var(--border-color));
 box-shadow: none;
 min-width: 0;
 box-sizing: border-box;
@@ -347,7 +361,7 @@ color: var(--text-color, #212529) !important;
 .rc-chart-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; gap: 0.4rem; }
 .rc-chart-badges { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-left: auto; }
 .rc-chart-canvas-wrap { position: relative; height: 260px; max-height: 260px; width: 100%; }
-.rc-smoothing-help-popup { width: 340px !important; max-width: 85vw !important; }
+.rc-smoothing-help-popup { width: 400px !important; max-width: calc(100vw - 24px) !important; }
         """)
     }
 }
@@ -514,7 +528,7 @@ String renderSubAppPageHtml(Long childId, String childToken, Map cfg) {
         rememberChildAccordions: rememberChildAccordions
     ])
 
-    String parentStaticVer = (boot.staticVersion ?: "s32").toString()
+    String parentStaticVer = (boot.staticVersion ?: "s51").toString()
     String mountFn = "_rcMountDeviceChildEditor_${CHILD_STATIC_VERSION}"
 
     StringBuilder sb = new StringBuilder(10240)

@@ -1395,7 +1395,7 @@ String generateStandaloneHtml(Map savedConfigMap = null) {
         collectionDisabled: collectionDisabled
     ])
 
-    String parentStaticVer = (boot.staticVersion ?: "s32").toString()
+    String parentStaticVer = (boot.staticVersion ?: "s51").toString()
     String mountFn = "_rcMountDeviceStandalone_${CHILD_STATIC_VERSION}"
     String relCssUrl = "api/asset?k=child_css&v=${CHILD_STATIC_VERSION}_${parentStaticVer}&access_token=${tokenEnc}"
     String relJsUrl = "api/asset?k=standalone_js&v=${CHILD_STATIC_VERSION}_${parentStaticVer}&access_token=${tokenEnc}"
@@ -1422,7 +1422,7 @@ ${getSharedChartPreloadLinks(includeZoom)}"""))
         sb.append(getSubAppCssBlock())
         sb.append("</style>")
     }
-    sb.append(stripLibraryMarkers("""<style>body{background-color:var(--surface-ground,#f4f6f9);color:var(--text-color,#212529);padding:15px;margin:0;font-family:var(--font-family,Roboto,system-ui,-apple-system,sans-serif);transition:background-color 0.2s ease,color 0.2s ease}.chart-card{background:var(--surface-card,#ffffff);border-radius:0.5rem;padding:15px;border:1px solid var(--surface-border,#dee2e6);min-width:0;box-sizing:border-box}</style>
+    sb.append(stripLibraryMarkers("""<style>body{background-color:var(--surface-ground,#f4f6f9);color:var(--text-color,#212529);padding:15px;margin:0;font-family:var(--font-family,Roboto,system-ui,-apple-system,sans-serif);transition:background-color 0.2s ease,color 0.2s ease}.chart-card{background:var(--surface-card,#ffffff);border-radius:var(--border-radius,0.5rem);padding:15px;border:1px solid var(--surface-border,#dee2e6);min-width:0;box-sizing:border-box}</style>
 </head>
 <body>
 <div class="w-full p-0" id="chartsContainer"></div>"""))
@@ -1702,7 +1702,7 @@ String generateSvgHtml(Map savedConfigMap = null) {
         collectionDisabled: collectionDisabled
     ])
 
-    String parentStaticVer = (boot.staticVersion ?: "s32").toString()
+    String parentStaticVer = (boot.staticVersion ?: "s51").toString()
     String mountFn = "_rcMountDeviceSvg_${CHILD_STATIC_VERSION}"
     String relJsUrl = "api/asset?k=svg_js&v=${CHILD_STATIC_VERSION}_${parentStaticVer}&access_token=${tokenEnc}"
 

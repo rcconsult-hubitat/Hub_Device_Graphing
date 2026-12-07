@@ -1,12 +1,12 @@
 {
   "packageName": "Hub Device Graphing",
   "author": "Rasmus Christiansen",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "minimumHEVersion": "2.4.0",
-  "dateReleased": "2026-12-06",
+  "dateReleased": "2026-12-07",
   "licenseFile": "https://raw.githubusercontent.com/rcconsult-hubitat/Hub_Device_Graphing/main/LICENSE",
   "documentationLink": "https://github.com/rcconsult-hubitat/Hub_Device_Graphing#readme",
-  "releaseNotes": "v1.2.1: Aligned graph timestamps and Last Read times with your Hubitat 12h/24h clock setting and browser date format, aligned weekly storage and binary percentage labels with your browser's thousand/decimal format, and improved multi-month raw graph reliability.",
+  "releaseNotes": "v1.2.2: Unified Hubitat UI2 styling across help popovers, filter/sort dropdowns, responsive device-picker toolbars, toggle spacing, and confirmation dialogs for crisp readability across light and dark themes.",
   "bundles": [
     {
       "id": "1a2b3c4d-1000-4a5b-8c9d-0e1f2a3b4c00",

@@ -2,6 +2,11 @@
 
 All notable user-facing changes to **Hub Device Graphing** (`rcHubDeviceGraph`) are documented in this file.
 
+## [1.2.2] - 2026-12-07
+
+- **Cleaner Help Popovers & Dialogs**: Upgraded inline **(?)** tooltips, the **Overview & Quick Guide** popover, and confirmation modals to native Hubitat UI2 overlay and dialog styling with keyboard dismissal and improved light/dark contrast.
+- **Refined Responsive Toolbars, Dropdowns & Toggle Spacing**: Wrapped device-picker toolbars cleanly on smaller screens without clipping labels, standardized compact filter/sort dropdowns and search inputs, and improved spacing between toggle switches and device icons.
+
 ## [1.2.1] - 2026-12-06
 
 - **Hubitat 12h/24h Clock & Regional Date Alignment**: Graph timelines, hover tooltips, SVG exports, and dashboard `Last Read` times now automatically follow your Hubitat **12-hour / 24-hour** time format and your browser's **DD/MM** or **MM/DD** date order.
