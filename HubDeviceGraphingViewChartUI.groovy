@@ -120,10 +120,12 @@ self.loadedDataPoints.push(pt);
 });
 };
 if (Array.isArray(recentLines) && recentLines.length > 0) {
-mergeIncomingPoints(self.parseMetricContent(recentLines.join('\\n')));
+var seedRec = self.loadedDataPoints.length > 0 ? self.loadedDataPoints[self.loadedDataPoints.length - 1] : null;
+mergeIncomingPoints(self.parseMetricContent(recentLines.join('\\n'), seedRec));
 }
 if (Array.isArray(self.pendingLines) && self.pendingLines.length > 0) {
-mergeIncomingPoints(self.parseMetricContent(self.pendingLines.join('\\n')));
+var seedPend = self.loadedDataPoints.length > 0 ? self.loadedDataPoints[self.loadedDataPoints.length - 1] : null;
+mergeIncomingPoints(self.parseMetricContent(self.pendingLines.join('\\n'), seedPend));
 }
 var liveEp = (self.liveMetrics && Number(self.liveMetrics.epoch) > 0) ? Number(self.liveMetrics.epoch) : 0;
 if (liveEp > 0 && self.liveMetrics) {
@@ -367,9 +369,18 @@ this.currentToDate = this.sanitizeDateIso(params.get('toDate') || '');
 this.enableZoomPan = (params.get('zoom') === 'true');
 this.enableSyncScrub = params.has('syncScrub') ? (params.get('syncScrub') === 'true') : true;
 var parseParamJson = function(paramKey) {
+if (!params.has(paramKey)) return {};
+var rawVal = params.get(paramKey);
+if (!rawVal) return {};
 try {
-if (params.has(paramKey)) return JSON.parse(decodeURIComponent(params.get(paramKey))) || {};
-} catch (e) {}
+var parsed = JSON.parse(rawVal);
+if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+} catch (e1) {
+try {
+var parsed2 = JSON.parse(decodeURIComponent(rawVal));
+if (parsed2 && typeof parsed2 === 'object' && !Array.isArray(parsed2)) return parsed2;
+} catch (e2) {}
+}
 return {};
 };
 this.metricColors = parseParamJson('colors');
@@ -481,10 +492,17 @@ aggregated.push(entry);
 }
 for (var i = 0; i < rawPoints.length; i++) {
 var p = rawPoints[i];
-if (p.epoch - bucketEpoch < intervalMs) {
+if (p._g === intervalMin) {
+if (bucket.length > 0) { flushBucket(bucket); bucket = []; }
+aggregated.push(p);
+bucketEpoch = p.epoch + intervalMs;
+} else if (bucket.length === 0) {
+bucket = [p];
+bucketEpoch = p.epoch;
+} else if (p.epoch - bucketEpoch < intervalMs) {
 bucket.push(p);
 } else {
-if (bucket.length > 0) flushBucket(bucket);
+flushBucket(bucket);
 bucket = [p];
 bucketEpoch = p.epoch;
 }
@@ -608,7 +626,17 @@ return hit;
 var binRawCount = 0, binActiveSum = 0, binTransitions = 0, binPrevVal = null, binLastVal = null;
 if (binMeta && rawLen > 0) {
 for (var bi = 0; bi < rawLen; bi++) {
-var bvRaw = rawPts[bi][k];
+var ptB = rawPts[bi];
+if (ptB._bs && Array.isArray(ptB._bs[k])) {
+var bs = ptB._bs[k];
+binRawCount += Number(bs[0] || 0);
+binActiveSum += Number(bs[1] || 0);
+binTransitions += Number(bs[2] || 0);
+if (binPrevVal === 0 && Number(bs[3]) === 1) binTransitions++;
+binPrevVal = Number(bs[4]);
+binLastVal = Number(bs[4]);
+} else if (!ptB._g) {
+var bvRaw = ptB[k];
 if (bvRaw !== undefined && bvRaw !== null && !isNaN(bvRaw)) {
 var bCur = (Number(bvRaw) >= 0.5) ? 1 : 0;
 binRawCount++;
@@ -616,6 +644,7 @@ binActiveSum += bCur;
 if (binPrevVal === 0 && bCur === 1) binTransitions++;
 binPrevVal = bCur;
 binLastVal = bCur;
+}
 }
 }
 }
@@ -1295,6 +1324,7 @@ String getChildStandaloneBundleJs() {
         b.append("if (boot && boot.hubTimeFormat) window._rcHubTimeFormat = boot.hubTimeFormat;\n")
         b.append(stripLibraryMarkers("""
 var StandaloneApp = Object.assign({
+isStandaloneEndpoint: true,
 dataRevision: 1,
 chartInstances: {},
 loadedDataPoints: [],
@@ -1318,13 +1348,19 @@ this.loadSelectedDateFiles();
 this.startLivePolling();
 this.setupVisibilityListener();
 var fsResizeTimer = null;
-window.addEventListener('resize', function() {
+if (window._rcStandaloneResizeCleanup) window._rcStandaloneResizeCleanup();
+var onFsResize = function() {
 if (fsResizeTimer) clearTimeout(fsResizeTimer);
 fsResizeTimer = setTimeout(function() {
 fsResizeTimer = null;
 self.renderAllCharts();
 }, 100);
-});
+};
+window.addEventListener('resize', onFsResize);
+window._rcStandaloneResizeCleanup = function() {
+if (fsResizeTimer) clearTimeout(fsResizeTimer);
+window.removeEventListener('resize', onFsResize);
+};
 },
         """))
         b.append(pBoot.dataAndLiveJs ?: "")
@@ -1395,7 +1431,7 @@ String generateStandaloneHtml(Map savedConfigMap = null) {
         collectionDisabled: collectionDisabled
     ])
 
-    String parentStaticVer = (boot.staticVersion ?: "s51").toString()
+    String parentStaticVer = (boot.staticVersion ?: "s54").toString()
     String mountFn = "_rcMountDeviceStandalone_${CHILD_STATIC_VERSION}"
     String relCssUrl = "api/asset?k=child_css&v=${CHILD_STATIC_VERSION}_${parentStaticVer}&access_token=${tokenEnc}"
     String relJsUrl = "api/asset?k=standalone_js&v=${CHILD_STATIC_VERSION}_${parentStaticVer}&access_token=${tokenEnc}"
@@ -1449,6 +1485,7 @@ String getChildSvgBundleJs() {
         b.append("if (boot && boot.hubTimeFormat) window._rcHubTimeFormat = boot.hubTimeFormat;\n")
         b.append(stripLibraryMarkers("""
 var SvgExportApp = Object.assign({
+isStandaloneEndpoint: true,
 dataRevision: 1,
 loadedDataPoints: [],
 metricColors: {},
@@ -1469,13 +1506,19 @@ this.loadSelectedDateFiles();
 this.startLivePolling();
 this.setupVisibilityListener();
 var fsResizeTimer = null;
-window.addEventListener('resize', function() {
+if (window._rcSvgResizeCleanup) window._rcSvgResizeCleanup();
+var onSvgResize = function() {
 if (fsResizeTimer) clearTimeout(fsResizeTimer);
 fsResizeTimer = setTimeout(function() {
 fsResizeTimer = null;
 self.renderAllCharts();
 }, 100);
-});
+};
+window.addEventListener('resize', onSvgResize);
+window._rcSvgResizeCleanup = function() {
+if (fsResizeTimer) clearTimeout(fsResizeTimer);
+window.removeEventListener('resize', onSvgResize);
+};
 },
         """))
         b.append(pBoot.dataAndLiveJs ?: "")
@@ -1702,7 +1745,7 @@ String generateSvgHtml(Map savedConfigMap = null) {
         collectionDisabled: collectionDisabled
     ])
 
-    String parentStaticVer = (boot.staticVersion ?: "s51").toString()
+    String parentStaticVer = (boot.staticVersion ?: "s54").toString()
     String mountFn = "_rcMountDeviceSvg_${CHILD_STATIC_VERSION}"
     String relJsUrl = "api/asset?k=svg_js&v=${CHILD_STATIC_VERSION}_${parentStaticVer}&access_token=${tokenEnc}"
 

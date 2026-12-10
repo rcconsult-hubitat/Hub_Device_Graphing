@@ -9,7 +9,7 @@ import java.util.zip.GZIPOutputStream
 @Field static ConcurrentHashMap<String, List<String>> WRITE_BUFFER = new ConcurrentHashMap<String, List<String>>()
 @Field static ConcurrentHashMap<String, Map> HYBRID_EVENT_WINDOW = new ConcurrentHashMap<String, Map>()
 @Field static ConcurrentHashMap<String, Map> BACKFILL_STATUS = new ConcurrentHashMap<String, Map>()
-@Field static final String STATIC_BUNDLE_VERSION = "s51"
+@Field static final String STATIC_BUNDLE_VERSION = "s54"
 @Field static final Pattern LIB_MARKER_PATTERN = ~/ \/\/ library marker [A-Za-z0-9_.:-]+, line \d+/
 @Field static final Pattern LINE_EDGE_WS_PATTERN = ~/(?m)^[ \t]+|[ \t]+$/
 @Field static final Pattern BLANK_LINES_PATTERN = ~/\r?\n(?:\r?\n)+/
@@ -113,26 +113,30 @@ String sanitizeLogMessage(def rawMsg) {
   if (tok.length() >= 8 && clean.contains(tok)) {
     clean = clean.replace(tok, "[REDACTED]")
   }
+  String edKey = (state?.editorKey ?: "").toString()
+  if (edKey.length() >= 8 && clean.contains(edKey)) {
+    clean = clean.replace(edKey, "[REDACTED]")
+  }
   return clean
 }
 
 void debugLog(String msg) {
   if (isDebugEnabled()) {
-    log.debug("[Hub Device Graphing] ${sanitizeLogMessage(msg)}")
+    log.debug("[Hub Device Graphing #${app.id}] ${sanitizeLogMessage(msg)}")
   }
 }
 
 void warnLog(String msg) {
-  log.warn("[Hub Device Graphing] ${sanitizeLogMessage(msg)}")
+  log.warn("[Hub Device Graphing #${app.id}] ${sanitizeLogMessage(msg)}")
 }
 
 void errorLog(String msg) {
-  log.error("[Hub Device Graphing] ${sanitizeLogMessage(msg)}")
+  log.error("[Hub Device Graphing #${app.id}] ${sanitizeLogMessage(msg)}")
 }
 
 void logsOff() {
   app.updateSetting("enableDebug", [type: "bool", value: false])
-  log.info("[Hub Device Graphing] Debug logging automatically disabled after 30 minutes.")
+  log.info("[Hub Device Graphing #${app.id}] Debug logging automatically disabled after 30 minutes.")
 }
 
 Boolean isTokenMatch(String expectedToken, String providedToken) {
@@ -148,6 +152,24 @@ Boolean isTokenMatch(String expectedToken, String providedToken) {
 
 Boolean isConstantTimeTokenValid(String providedToken) {
   return isTokenMatch(state.accessToken as String, providedToken)
+}
+
+void ensureParentTokens() {
+  if (!state.accessToken) {
+    try {
+      createAccessToken()
+    } catch (Exception e) {
+      warnLog("Failed to generate OAuth token (verify OAuth is enabled in Apps Code): ${e.message}")
+    }
+  }
+  if (!state.editorKey) {
+    state.editorKey = UUID.randomUUID().toString().replace("-", "")
+  }
+}
+
+Boolean isParentEditorKeyValid(String providedKey) {
+  ensureParentTokens()
+  return isTokenMatch(state.editorKey as String, providedKey)
 }
 
 Boolean isSafeFilename(String fileName) {
@@ -166,6 +188,7 @@ void appButtonHandler(String btn) {
   if (btn == "regenerateTokenBtn") {
     try {
       state.accessToken = null
+      state.editorKey = UUID.randomUUID().toString().replace("-", "")
       createAccessToken()
       int rotatedChildren = 0
       getChildApps()?.each { child ->
@@ -489,12 +512,35 @@ Integer getDataRevision() {
 void evictHistoricalDayCache(String dateStr = null) {
   if (dateStr) {
     MEMORY_CACHE.remove("histDayText_${dateStr}")
+    MEMORY_CACHE.remove("histDayGran_5_${dateStr}")
+    MEMORY_CACHE.remove("histDayGran_15_${dateStr}")
+    MEMORY_CACHE.remove("histDayGran_60_${dateStr}")
+    MEMORY_CACHE.remove("sparseDayAnchor_${dateStr}")
     return
   }
   List<String> keys = new ArrayList<String>(MEMORY_CACHE.keySet())
   keys.each { String k ->
-    if (k != null && k.startsWith("histDayText_")) {
+    if (k != null && (k.startsWith("histDayText_") || k.startsWith("histDayGran_") || k.startsWith("sparseDayAnchor_"))) {
       MEMORY_CACHE.remove(k)
+    }
+  }
+}
+
+void cacheHistoricalDownsampledText(String cacheKey, String content) {
+  if (!cacheKey || !content) return
+  long nowTime = now()
+  MEMORY_CACHE.put(cacheKey, [time: nowTime, data: content])
+  List<Map.Entry<String, Map>> granEntries = []
+  MEMORY_CACHE.entrySet().each { entry ->
+    if (entry.key != null && entry.key.startsWith("histDayGran_")) {
+      granEntries << entry
+    }
+  }
+  if (granEntries.size() > 90) {
+    granEntries.sort { a, b -> ((a.value?.time ?: 0L) as Long) <=> ((b.value?.time ?: 0L) as Long) }
+    int toRemove = granEntries.size() - 90
+    for (int i = 0; i < toRemove; i++) {
+      MEMORY_CACHE.remove(granEntries[i].key)
     }
   }
 }
@@ -696,13 +742,7 @@ Boolean isAppDisabled() {
 void installed() {
   debugLog("installed() called.")
   state.installCommitted = true
-  if (!state.accessToken) {
-    try {
-      createAccessToken()
-    } catch (Exception e) {
-      warnLog("Failed to generate OAuth token (verify OAuth is enabled in Apps Code): ${e.message}")
-    }
-  }
+  ensureParentTokens()
   ensureInitialInstallDefaults()
   initialize()
 }
@@ -711,20 +751,25 @@ void updated() {
   debugLog("updated() called.")
   state.installCommitted = true
   flushWriteBuffer()
-  if (!state.accessToken) {
-    try {
-      createAccessToken()
-    } catch (Exception e) {
-      warnLog("Failed to generate OAuth token (verify OAuth is enabled in Apps Code): ${e.message}")
-    }
-  }
+  ensureParentTokens()
   unschedule()
   unsubscribe()
   initialize()
 }
 
+void uninstalled() {
+  debugLog("uninstalled() called.")
+  unschedule()
+  unsubscribe()
+  MEMORY_CACHE.clear()
+  WRITE_BUFFER.clear()
+  HYBRID_EVENT_WINDOW.clear()
+  BACKFILL_STATUS.remove((app?.id ?: 0).toString())
+}
+
 void initialize() {
   debugLog("initialize() started.")
+  ensureParentTokens()
   if (isDebugEnabled()) {
     runIn(1800, "logsOff")
     debugLog("Debug logging enabled (will auto-disable in 30 minutes).")
@@ -882,7 +927,6 @@ void handleDeviceEvent(evt) {
     Map updated = new LinkedHashMap((Map) cachedLatest.data)
     updated[key] = compactVal
     updated.epoch = nowTime
-    updated.remove("lastRead")
     MEMORY_CACHE.put("latestMetrics", [time: nowTime, data: updated])
   }
 }
@@ -944,20 +988,27 @@ def handleApiProbeDevices() {
   }
   try {
     def reqJson = request.JSON
+    String edKey = (params.editor_key ?: (reqJson instanceof Map ? reqJson.editor_key : null)) as String
+    if (!isParentEditorKeyValid(edKey)) {
+      warnLog("Rejected forbidden request to /api/probeDevices (invalid or missing editor_key).")
+      return render(status: 403, contentType: "application/json", data: groovy.json.JsonOutput.toJson([success: false, error: "Forbidden"]))
+    }
     def rawCandidates = (reqJson instanceof Map) ? reqJson.candidates : null
     if (!(rawCandidates instanceof Collection)) {
       return render(contentType: "application/json", data: groovy.json.JsonOutput.toJson([
         success: true, supportedByInput: [:], roomsById: [:], filteredOutCount: 0
       ]))
     }
+    List boundedCandidates = ((Collection) rawCandidates).take(50) as List
     Map<String, String> catalogAttrByInput = [:]
     DEVICE_CAPABILITY_CATALOG.each { Map c ->
       catalogAttrByInput[c.input as String] = c.attr as String
     }
     Set<Long> allCandidateIds = new LinkedHashSet<Long>()
-    rawCandidates.each { item ->
+    boundedCandidates.each { item ->
       if (item instanceof Map && item.ids instanceof Collection) {
-        item.ids.each { rawId ->
+        ((Collection) item.ids).take(500).each { rawId ->
+          if (allCandidateIds.size() >= 1000) return
           String s = (rawId != null) ? rawId.toString().trim() : ""
           if (s.isLong()) {
             Long lid = s.toLong()
@@ -987,14 +1038,14 @@ def handleApiProbeDevices() {
       } catch (Exception ignored) {}
     }
 
-    rawCandidates.each { item ->
+    boundedCandidates.each { item ->
       if (!(item instanceof Map)) return
       String inName = (item.input ?: "").toString().trim()
       String attr = catalogAttrByInput[inName]
       if (!inName || !attr) return
       Map<String, String> clientNamesById = [:]
       if (item.devices instanceof Collection) {
-        item.devices.each { dm ->
+        ((Collection) item.devices).take(500).each { dm ->
           if (dm instanceof Map && dm.id != null) {
             clientNamesById[dm.id.toString().trim()] = (dm.name ?: "").toString().trim()
           }
@@ -1003,7 +1054,7 @@ def handleApiProbeDevices() {
       List<String> validIds = new ArrayList<String>()
       List<Map> validDevEntries = new ArrayList<Map>()
       if (item.ids instanceof Collection) {
-        item.ids.each { rawId ->
+        ((Collection) item.ids).take(500).each { rawId ->
           String idStr = (rawId != null) ? rawId.toString().trim() : ""
           if (!idStr.isLong()) return
           Long lid = idStr.toLong()
@@ -1065,13 +1116,19 @@ def handleApiSaveView() {
     warnLog("Rejected unauthorized request to /api/views/save.")
     return render(status: 401, text: "Unauthorized")
   }
+  def reqData = request.JSON
+  String edKey = (params.editor_key ?: (reqData instanceof Map ? reqData.editor_key : null)) as String
+  if (!isParentEditorKeyValid(edKey)) {
+    warnLog("Rejected forbidden request to /api/views/save (invalid or missing editor_key).")
+    return render(status: 403, contentType: "application/json", data: '{"success":false,"error":"Forbidden"}')
+  }
   try {
     if (state.nextViewId == null) state.nextViewId = 1
     int viewNum = (state.nextViewId as Integer)
     state.nextViewId = viewNum + 1
 
     def childApp = addChildApp("rcHubDeviceGraph", "Hub Device Graphing Graph", "Graph #${viewNum}", [:])
-    Map viewConfig = childApp.saveViewConfigFromParent(request.JSON, viewNum)
+    Map viewConfig = childApp.saveViewConfigFromParent(reqData, viewNum)
     updateCachedChildViewEntry(childApp.id as Long, viewConfig)
 
     debugLog("Created Child Sub-App '${viewConfig.label}' with Hubitat App ID #${childApp.id}")
@@ -1094,8 +1151,13 @@ def handleApiDeleteView() {
     warnLog("Rejected unauthorized request to /api/views/delete.")
     return render(status: 401, text: "Unauthorized")
   }
+  def reqData = request.JSON
+  String edKey = (params.editor_key ?: (reqData instanceof Map ? reqData.editor_key : null)) as String
+  if (!isParentEditorKeyValid(edKey)) {
+    warnLog("Rejected forbidden request to /api/views/delete (invalid or missing editor_key).")
+    return render(status: 403, contentType: "application/json", data: '{"success":false,"error":"Forbidden"}')
+  }
   try {
-    def reqData = request.JSON
     String viewIdStr = (reqData?.id ?: params.id ?: "").toString().trim()
     if (viewIdStr && viewIdStr.isNumber()) {
       Long childAppId = viewIdStr.toLong()
@@ -1121,8 +1183,13 @@ def handleApiToggleEnabled() {
     warnLog("Rejected unauthorized request to /api/toggleEnabled.")
     return render(status: 401, contentType: "application/json", data: '{"success":false,"error":"Unauthorized"}')
   }
+  Map reqData = (request.JSON instanceof Map) ? (Map) request.JSON : [:]
+  String edKey = (params.editor_key ?: reqData?.editor_key) as String
+  if (!isParentEditorKeyValid(edKey)) {
+    warnLog("Rejected forbidden request to /api/toggleEnabled (invalid or missing editor_key).")
+    return render(status: 403, contentType: "application/json", data: '{"success":false,"error":"Forbidden"}')
+  }
   try {
-    Map reqData = (request.JSON instanceof Map) ? (Map) request.JSON : [:]
     Boolean hubDisabled = (app.hasProperty("disabled") && app.disabled == true)
     Boolean curEnabled = (settings?.enableCollection != false) && !hubDisabled
     Boolean nextEnabled = (reqData.enabled != null) ? (reqData.enabled == true) : !curEnabled
@@ -1136,7 +1203,7 @@ def handleApiToggleEnabled() {
       subscribe(location, "systemStart", "handleSystemStart")
       HYBRID_EVENT_WINDOW.clear()
       state.lastSubscribedSig = "v2_handleDeviceEvent::false::"
-      log.info("[Hub Device Graphing] Data collection disabled (via UI).")
+      log.info("[Hub Device Graphing #${app.id}] Data collection disabled (via UI).")
     } else {
       unsubscribe()
       subscribe(location, "systemStart", "handleSystemStart")
@@ -1145,7 +1212,7 @@ def handleApiToggleEnabled() {
       schedule("0 * * ? * *", "takeMeasurement")
       schedule("0 2 0 * * ?", "nightlyGzipCleanup")
       runIn(1, "takeMeasurement")
-      log.info("[Hub Device Graphing] Data collection enabled (via UI).")
+      log.info("[Hub Device Graphing #${app.id}] Data collection enabled (via UI).")
     }
     return render(contentType: "application/json", data: groovy.json.JsonOutput.toJson([
       success    : true,
@@ -1186,7 +1253,6 @@ Map fetchCurrentMetricValues(Boolean forceLiveRead = false) {
     metrics.putAll((Map) state.latestMetrics)
     MEMORY_CACHE.put("latestMetrics", [time: now(), data: new LinkedHashMap(state.latestMetrics as Map)])
   }
-  metrics.remove("lastRead")
 
   List<Map> specs = buildActiveDeviceSpecs()
   specs.each { Map spec ->
@@ -1346,7 +1412,9 @@ void takeMeasurement() {
         try {
           def rawCur = readLatestDeviceAttrValue(spec.dev, attr, true)
           chosenVal = compactDeviceValOrNull(attr, rawCur, dec)
-        } catch (Exception ignored) {}
+        } catch (Exception readEx) {
+          debugLog("takeMeasurement: Failed reading '${attr}' on device '${key}': ${readEx.message}")
+        }
       }
 
       if (chosenVal != null) {
@@ -1356,6 +1424,7 @@ void takeMeasurement() {
       }
     }
 
+    Map fullValsOnly = new LinkedHashMap(latestMap)
     latestMap.epoch = nowTime
     MEMORY_CACHE.put("lastRecordedDeviceVals", [time: nowTime, data: new LinkedHashMap(latestMap)])
     MEMORY_CACHE.put("latestMetrics", [time: nowTime, data: latestMap])
@@ -1365,10 +1434,41 @@ void takeMeasurement() {
       return
     }
 
-    String fileName = "rc_device_metrics_${dateKey}.json"
-    String entryJsonLine = groovy.json.JsonOutput.toJson(compactEntry) + "\n"
-
     Boolean isNewDay = (state.knownDates == null || !state.knownDates.contains(dateKey))
+    String anchorCacheKey = "sparseDayAnchor_${dateKey}"
+    if (isNewDay) {
+      new ArrayList<String>(MEMORY_CACHE.keySet()).each { String ck ->
+        if (ck.startsWith("sparseDayAnchor_") && ck != anchorCacheKey) {
+          MEMORY_CACHE.remove(ck)
+        }
+      }
+    }
+    Map anchor = MEMORY_CACHE.get(anchorCacheKey)
+    Map prevAnchorVals = (anchor?.vals instanceof Map) ? (Map) anchor.vals : null
+    int anchorCount = (anchor?.count != null) ? (anchor.count as int) : 999
+    Boolean forceKeyframe = isNewDay || (prevAnchorVals == null) || (anchorCount >= 59) || (prevAnchorVals.keySet() != fullValsOnly.keySet())
+
+    Map entryToWrite = null
+    if (forceKeyframe) {
+      entryToWrite = compactEntry
+      MEMORY_CACHE.put(anchorCacheKey, [time: nowTime, vals: new LinkedHashMap(fullValsOnly), count: 0])
+    } else {
+      Map sparseEntry = new LinkedHashMap()
+      sparseEntry.e = nowTime
+      sparseEntry._sp = 1
+      fullValsOnly.each { k, v ->
+        def prevV = prevAnchorVals[k]
+        if (!(prevV instanceof Number) || ((Number) prevV).doubleValue() != ((Number) v).doubleValue()) {
+          sparseEntry[k] = v
+        }
+      }
+      entryToWrite = sparseEntry
+      MEMORY_CACHE.put(anchorCacheKey, [time: nowTime, vals: new LinkedHashMap(fullValsOnly), count: anchorCount + 1])
+    }
+
+    String fileName = "rc_device_metrics_${dateKey}.json"
+    String entryJsonLine = groovy.json.JsonOutput.toJson(entryToWrite) + "\n"
+
     Boolean flushed = bufferOrFlushMetricLine(fileName, entryJsonLine, isNewDay)
     if (flushed) {
       state.latestMetrics = latestMap

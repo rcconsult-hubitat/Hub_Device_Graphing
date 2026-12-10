@@ -74,8 +74,8 @@ Units are automatically resolved from each device's live state (with automatic `
 ### 3. Modular Parent / Child Graph Architecture, Speed & Security
 - **Modular Apps & Libraries**: Split cleanly across 2 apps (`Hub Device Graphing` and `Hub Device Graphing Graph`) and 6 `#include` libraries (`ConfigUI`, `DashboardJS`, `DashboardUI`, `Storage`, `ViewChartUI`, `ViewEditorUI`) for fast compilation, automatic first-open install persistence, and prewarmed immutable CSS/JS asset bundles.
 - **Parent & Child Graph Isolation**: Each saved Graph is a standalone child app with its own independent OAuth `access_token` and `editor_key`, interactive Chart.js editor/fullscreen endpoint, and `2x` HiDPI SVG export endpoint.
-- **Fast Multi-Month Loading & Multi-Tier Caching**: Combines a batched multi-day API (`/api/filesBatch`), a 45-day server RAM historical cache, immutable HTTP caching on versioned CSS/JS bundles and completed daily archives, and a **browser IndexedDB day cache** (automatically invalidated via `dataRevision` whenever data is imported, backfilled, or cleared) with progressive rendering and flash-free theme startup.
-- **Hardened Security & Log Hygiene**: Uses constant-time token verification (`MessageDigest.isEqual`), Subresource Integrity (`SRI` SHA-384 hashes) on external Chart.js/Hammer.js/Zoom CDN scripts, `same-origin` referrer policy, strict regex validation on filenames and stream keys, a 20 MB GZIP decompression guard, and automatic credential/token redaction in logs (with automatic 30-minute debug log shutoff).
+- **Fast Multi-Month Loading & Multi-Tier Caching**: Combines a batched multi-day API (`/api/filesBatch`) with incremental live/today deltas, 45-day raw and 90-entry pre-downsampled (`5m`/`15m`/`60m`) server RAM caches, immutable HTTP caching on versioned CSS/JS bundles and completed daily archives, a **browser IndexedDB day cache** (automatically invalidated via `dataRevision` on import, backfill, or clear), and progressive Chart.js canvas reuse.
+- **Hardened Security, Reverse-Proxy Support & Log Hygiene**: Uses constant-time OAuth verification (`MessageDigest.isEqual`) with `403` `editor_key` privilege separation on mutating routes, origin/subpath-relative URL resolution for HTTPS and reverse proxies, Subresource Integrity (`SRI` SHA-384 hashes) on CDN scripts, `same-origin` referrer policy, CSV formula-injection escaping, strict regex validation, a 20 MB GZIP decompression guard, and automatic credential redaction in logs (with 30-minute debug log auto-shutoff).
 
 ---
 
@@ -118,11 +118,11 @@ Units are automatically resolved from each device's live state (with automatic `
 - **Graph Management**:
   - View (with configuration summary pills and **Visible Graphs** per card), click to open, or **Delete** saved **Hub Device Graphing Graph** instances.
   - Create a new Graph by entering an optional name and clicking **Save** or **Save and Open Graph**.
-- **Live Values**: Real-time table displaying the latest reading/state and unit for every selected stream, formatted with your Hubitat `12h`/`24h` time format and browser-locale thousand/decimal markers.
+- **Live Values**: Real-time sortable Hubitat UI2 table (sorted alphabetically by default) displaying the latest reading/state, type, room, and unit for every selected stream, formatted with your Hubitat `12h`/`24h` time format and browser-locale thousand/decimal markers.
 - **File Management**:
-  - **Export Device Data**: Choose a `From` / `To` date range and export device time-series data to **JSON** or **CSV**.
-  - **Import Device Data**: Upload external `.json` or `.csv` files into Hubitat File Manager (merges records by timestamp, overwriting duplicate timestamps with imported entries).
-  - **Backfill Device History from Hubitat**: Non-destructively imports historical events from Hubitat's device database into daily log files with live progress status (`✓ Backfilled X events (Y days)`).
+  - **Export Device Data**: Choose a `From` / `To` date range and export device time-series data to compact **JSON** (JSON Lines) or **CSV**.
+  - **Import Device Data**: Upload external `.json` (compact JSON Lines / Columnar Delta v2) or `.csv` files into Hubitat File Manager (merges records by timestamp, overwriting duplicate timestamps with imported entries).
+  - **Backfill Device History from Hubitat**: Non-destructively imports historical events from Hubitat's device database into daily log files with live progress status (`✓ Backfilled X entries (Y days)`).
   - **Hubitat File Manager**: Direct link to `/hub/fileManager`.
   - **Reset Storage (`Clear All Data`)**: Confirmation-protected deletion of all `rc_device_metrics_*` files and caches.
 
@@ -168,7 +168,7 @@ Every Graph provides ready-to-copy **Fullscreen** (interactive Chart.js) and **S
 | :--- | :--- | :--- | :--- |
 | `access_token` | OAuth token *(required)* | — | Child Graph OAuth token. |
 | `id` | Child App ID *(optional)* | — | Uses saved Graph settings (Shortlink mode). Omit `id` to apply query overrides below. |
-| `metrics` | Comma-separated keys | Saved streams | Stream keys in display order (e.g., `s_42_temperature,s_42_humidity`). |
+| `metrics` | Comma-separated keys | — *(required when `id` is omitted)* | Stream keys in display order (e.g., `s_42_temperature,s_42_humidity`). |
 | `preset` | `day`, `week`, `month`, `year`, `custom` | `month` | Time window preset to load. |
 | `fromDate` / `toDate` | `YYYY-MM-DD` | — | Start and end dates when `preset=custom`. |
 | `granularity` | `1`, `5`, `15`, `60` | `60` | Aggregation interval in minutes (`1` = Raw 1m, `60` = 1-Hour Average). |

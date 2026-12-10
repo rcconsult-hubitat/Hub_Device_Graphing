@@ -8,7 +8,7 @@ library(
 
 String safeInlineJson(def obj) {
     return groovy.json.JsonOutput.toJson(obj)
-        .replace("</script>", "<\\/script>")
+        .replaceAll("(?i)</script", "<\\\\/script")
         .replace("\u2028", "\\u2028")
         .replace("\u2029", "\\u2029")
 }
@@ -105,6 +105,19 @@ align-items: start;
 display: flex;
 flex-direction: column;
 gap: 0.85rem;
+}
+details.hubitat-accordion.rc-sub-accordion > summary {
+padding: 0.72rem 0.95rem;
+font-size: 0.92rem;
+font-weight: 600;
+background: var(--surface-ground, rgba(128, 128, 128, 0.06));
+border-radius: var(--border-radius, 0.5rem);
+}
+details.hubitat-accordion.rc-sub-accordion[open] > summary {
+border-bottom: 1px solid var(--surface-border, var(--border-color));
+border-bottom-left-radius: 0;
+border-bottom-right-radius: 0;
+margin-bottom: 0.75rem;
 }
 .rc-date-range-inline {
 display: flex;
@@ -528,7 +541,7 @@ String renderSubAppPageHtml(Long childId, String childToken, Map cfg) {
         rememberChildAccordions: rememberChildAccordions
     ])
 
-    String parentStaticVer = (boot.staticVersion ?: "s51").toString()
+    String parentStaticVer = (boot.staticVersion ?: "s54").toString()
     String mountFn = "_rcMountDeviceChildEditor_${CHILD_STATIC_VERSION}"
 
     StringBuilder sb = new StringBuilder(10240)
@@ -565,7 +578,7 @@ String renderSubAppPageHtml(Long childId, String childToken, Map cfg) {
 
     if (childToken) {
         String jsUrl = "/apps/api/${childIdStr}/api/asset?k=editor_js&v=${CHILD_STATIC_VERSION}_${parentStaticVer}&access_token=${tokenEnc}"
-        sb.append("""<script>(function(){var b=${bootJson},fn='${mountFn}',u='${jsUrl}';try{var pId=String((b&&b.parentId)||'').trim(),bar=document.getElementById('divAppUISettings');if(pId&&pId!=='0'&&bar&&!document.getElementById('rcBackToParentWrap')){var pUrl='/installedapp/configure/'+encodeURIComponent(pId)+'/mainPage',w=document.createElement('div'),a=document.createElement('a'),ic=document.createElement('i'),ttl='Back to '+((b&&b.suiteTitle)||'Hub Device Graphing'),tEl=document.getElementById('divAppUIAppTitle');w.id='rcBackToParentWrap';w.className='p-2';a.id='rcBackToParentLink';a.href=pUrl;a.title=ttl;a.setAttribute('aria-label',ttl);a.addEventListener('click',function(ev){if(ev&&(ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey||(ev.button!=null&&ev.button!==0)))return;if(ev){ev.preventDefault();ev.stopPropagation();}window.location.href=pUrl;});ic.className='fa-regular fa-arrow-left text-2xl';a.appendChild(ic);w.appendChild(a);if(tEl&&tEl.parentElement===bar)bar.insertBefore(w,tEl.nextSibling);else bar.insertBefore(w,bar.firstChild);}}catch(eB){}if(typeof window[fn]==='function'){window[fn](b);return;}var s=document.createElement('script');s.src=u;s.async=false;s.onload=function(){if(typeof window[fn]==='function')window[fn](b);};document.head.appendChild(s);})();</script>""")
+        sb.append("""<script>(function(){var b=${bootJson},fn='${mountFn}',u='${jsUrl}';try{var pId=String((b&&b.parentId)||'').trim(),bar=document.getElementById('divAppUISettings');if(pId&&pId!=='0'&&bar&&!document.getElementById('rcBackToParentWrap')){var pUrl='/installedapp/configure/'+encodeURIComponent(pId)+'/mainPage',w=document.createElement('div'),a=document.createElement('a'),ic=document.createElement('span'),ttl='Back to '+((b&&b.suiteTitle)||'Hub Device Graphing'),tEl=document.getElementById('divAppUIAppTitle');w.id='rcBackToParentWrap';w.className='p-1';a.id='rcBackToParentLink';a.href=pUrl;a.title=ttl;a.setAttribute('aria-label',ttl);a.className='p-button p-component p-button-icon-only p-button-rounded p-button-text home-page-icon-button flex-shrink-0 no-underline';var goP=function(ev){if(ev&&(ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey||(ev.button!=null&&ev.button!==0)))return;if(ev){ev.preventDefault();ev.stopPropagation();}window.location.href=pUrl;};a.addEventListener('click',goP);a.addEventListener('keydown',function(ev){if(ev&&(ev.key==='Enter'||ev.key===' '))goP(ev);});ic.className='p-button-icon fa-regular fa-arrow-left';a.appendChild(ic);w.appendChild(a);if(tEl&&tEl.parentElement===bar)bar.insertBefore(w,tEl.nextSibling);else bar.insertBefore(w,bar.firstChild);}}catch(eB){}if(typeof window[fn]==='function'){window[fn](b);return;}var s=document.createElement('script');s.src=u;s.async=false;s.onload=function(){if(typeof window[fn]==='function')window[fn](b);};document.head.appendChild(s);})();</script>""")
     } else {
         sb.append("<script>(function(){")
         sb.append(getChildEditorBundleJs())
@@ -586,7 +599,7 @@ String renderSharedGraphSettingsAccordionHtml() {
 <div class="rc-accordion-body">
 <div class="rc-settings-grid">
 <div class="rc-settings-left">
-<details id="generalSettingsAccordion" class="p-card p-component border-1 surface-border border-round-lg shadow-none hubitat-accordion" data-pc-name="card" data-pc-section="root">
+<details id="generalSettingsAccordion" class="p-card p-component border-1 surface-border border-round-lg shadow-none hubitat-accordion rc-sub-accordion" data-pc-name="card" data-pc-section="root">
 <summary>
 <div class="hubitat-summary-left flex align-items-center">
 <span>General Settings</span>
@@ -734,7 +747,7 @@ String renderSharedGraphSettingsAccordionHtml() {
 </details>
 </div>
 <div class="rc-settings-right">
-<details id="visibleGraphsAccordion" class="p-card p-component border-1 surface-border border-round-lg shadow-none hubitat-accordion" data-pc-name="card" data-pc-section="root">
+<details id="visibleGraphsAccordion" class="p-card p-component border-1 surface-border border-round-lg shadow-none hubitat-accordion rc-sub-accordion" data-pc-name="card" data-pc-section="root">
 <summary>
 <div class="hubitat-summary-left flex align-items-center">
 <span>Visible Graphs and Display Order</span>
@@ -804,7 +817,6 @@ if (t && t !== suiteTitle && candidates.indexOf(t) === -1) candidates.push(t);
 }
 addCandidate(self.serverAppLabel);
 addCandidate(self.appTypeName);
-addCandidate('Hub Device Graphing View');
 if (self.cfg && self.cfg.label) addCandidate(self.cfg.label);
 var nameInput = document.getElementById('subAppNameInput');
 if (nameInput && nameInput.value) addCandidate(nameInput.value);
@@ -887,19 +899,24 @@ var parentMainUrl = '/installedapp/configure/' + encodeURIComponent(pId) + '/mai
 var backTitle = 'Back to ' + suiteTitle;
 var wrap = doc.createElement('div');
 wrap.id = 'rcBackToParentWrap';
-wrap.className = 'p-2';
+wrap.className = 'p-1';
 var link = doc.createElement('a');
 link.id = 'rcBackToParentLink';
 link.href = parentMainUrl;
 link.title = backTitle;
 link.setAttribute('aria-label', backTitle);
-link.addEventListener('click', function(ev) {
+link.className = 'p-button p-component p-button-icon-only p-button-rounded p-button-text home-page-icon-button flex-shrink-0 no-underline';
+var goParent = function(ev) {
 if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || (ev.button != null && ev.button !== 0))) return;
 if (ev) { ev.preventDefault(); ev.stopPropagation(); }
 window.location.href = parentMainUrl;
+};
+link.addEventListener('click', goParent);
+link.addEventListener('keydown', function(ev) {
+if (ev && (ev.key === 'Enter' || ev.key === ' ')) goParent(ev);
 });
-var icon = doc.createElement('i');
-icon.className = 'fa-regular fa-arrow-left text-2xl';
+var icon = doc.createElement('span');
+icon.className = 'p-button-icon fa-regular fa-arrow-left';
 link.appendChild(icon);
 wrap.appendChild(link);
 var titleEl = doc.getElementById('divAppUIAppTitle');
@@ -924,17 +941,19 @@ setTimeout(function() { self.syncHostPageTitleAndHeader(); }, 50);
 setTimeout(function() { self.syncHostPageTitleAndHeader(); }, 200);
 setTimeout(function() { self.syncHostPageTitleAndHeader(); }, 600);
 if (typeof MutationObserver === 'undefined') return;
+if (window._rcDeviceHostObsCleanup) window._rcDeviceHostObsCleanup();
 var observers = [];
 var rafScheduled = false;
 function onMutate() {
 if (self._pageUnloading || self._syncingHostHeader || rafScheduled) return;
-if (window.frameElement && !window.frameElement.isConnected) {
+if (!document.getElementById('rcChildPageRoot') || (window.frameElement && !window.frameElement.isConnected)) {
 cleanupObservers();
 return;
 }
 rafScheduled = true;
 requestAnimationFrame(function() {
 rafScheduled = false;
+if (!document.getElementById('rcChildPageRoot')) { cleanupObservers(); return; }
 self.syncHostPageTitleAndHeader();
 });
 }
@@ -951,7 +970,10 @@ self._pageUnloading = true;
 while (observers.length > 0) {
 try { observers.pop().disconnect(); } catch (eDisc) {}
 }
+window.removeEventListener('pagehide', cleanupObservers);
+window.removeEventListener('beforeunload', cleanupObservers);
 }
+window._rcDeviceHostObsCleanup = cleanupObservers;
 attachDocObserver(document);
 try {
 if (window.parent && window.parent !== window && window.parent.document) {
@@ -1389,6 +1411,13 @@ el.open = Boolean(item.defaultOpen);
 };
 applyAccordionInitialStates();
 self.setupAccordionToggles(subAppAccordions);
+if (window._rcDeviceChildSpaCleanup) window._rcDeviceChildSpaCleanup();
+var spaCleanups = [];
+window._rcDeviceChildSpaCleanup = function() {
+while (spaCleanups.length > 0) {
+try { spaCleanups.pop()(); } catch (eCl) {}
+}
+};
 if (rememberAcc) {
 subAppAccordions.forEach(function(item) {
 var el = document.getElementById(item.id);
@@ -1398,11 +1427,12 @@ try { localStorage.setItem(self.storageKey('acc_' + item.id), el.open ? 'true' :
 });
 });
 } else {
-window.addEventListener('pageshow', function(ev) {
-if (ev && ev.persisted) {
-applyAccordionInitialStates();
-}
-});
+var onChildPageShow = function(ev) {
+if (!document.getElementById('rcChildPageRoot')) { if (window._rcDeviceChildSpaCleanup) window._rcDeviceChildSpaCleanup(); return; }
+if (ev && ev.persisted) applyAccordionInitialStates();
+};
+window.addEventListener('pageshow', onChildPageShow);
+spaCleanups.push(function() { window.removeEventListener('pageshow', onChildPageShow); });
 }
 var previewAcc = document.getElementById('previewAccordion');
 if (previewAcc) {
@@ -1778,16 +1808,19 @@ delete heldNonArrowKeys[e.key];
 schedulePostReleaseRender();
 });
 
-window.addEventListener('blur', function() {
+var onHeightWinBlur = function() {
+if (!document.getElementById('rcChildPageRoot')) return;
 heldNonArrowKeys = {};
 if (arrowHold.keyDown) {
 releaseArrowHold(true);
 } else {
 schedulePostReleaseRender();
 }
-});
+};
+window.addEventListener('blur', onHeightWinBlur);
 
-document.addEventListener('visibilitychange', function() {
+var onHeightVisChange = function() {
+if (!document.getElementById('rcChildPageRoot')) return;
 if (document.hidden) {
 heldNonArrowKeys = {};
 if (arrowHold.keyDown) {
@@ -1796,7 +1829,13 @@ releaseArrowHold(true);
 schedulePostReleaseRender();
 }
 }
-});
+};
+document.addEventListener('visibilitychange', onHeightVisChange);
+if (window._rcDeviceHeightListenersCleanup) window._rcDeviceHeightListenersCleanup();
+window._rcDeviceHeightListenersCleanup = function() {
+window.removeEventListener('blur', onHeightWinBlur);
+document.removeEventListener('visibilitychange', onHeightVisChange);
+};
 
 heightInput.addEventListener('input', function() {
 if (arrowHold.keyDown) {
@@ -1835,12 +1874,17 @@ if (self.setupHubitatThemeObserver) {
 self.setupHubitatThemeObserver();
 }
 if (window.matchMedia) {
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function() {
+if (window._rcDeviceChildMqlCleanup) window._rcDeviceChildMqlCleanup();
+var childMql = window.matchMedia('(prefers-color-scheme: dark)');
+var onChildMql = function() {
+if (!document.getElementById('rcChildPageRoot')) { if (window._rcDeviceChildMqlCleanup) window._rcDeviceChildMqlCleanup(); return; }
 if (self.currentTheme === 'auto') {
 self.applySubAppTheme('auto');
 self.renderAllCharts();
 }
-});
+};
+childMql.addEventListener('change', onChildMql);
+window._rcDeviceChildMqlCleanup = function() { try { childMql.removeEventListener('change', onChildMql); } catch (eMq) {} };
 }
 document.getElementById('datePresetSelector').addEventListener('change', function(e) {
 self.currentPreset = e.target.value;
@@ -1904,11 +1948,13 @@ self.onConfigChanged(true);
 },
 setupWindowResizeListener: function() {
 var self = this;
-if (self._hasWindowResizeListener) return;
-self._hasWindowResizeListener = true;
+if (window._rcDeviceResizeCleanup) window._rcDeviceResizeCleanup();
 var resizeTimer = null;
 var onWinResize = function() {
-if (self._pageUnloading) return;
+if (self._pageUnloading || !document.getElementById('rcChildPageRoot')) {
+if (!document.getElementById('rcChildPageRoot') && window._rcDeviceResizeCleanup) window._rcDeviceResizeCleanup();
+return;
+}
 if (resizeTimer) clearTimeout(resizeTimer);
 resizeTimer = setTimeout(function() {
 resizeTimer = null;
@@ -1926,10 +1972,13 @@ topWin.addEventListener('resize', onWinResize);
 var cleanupResize = function() {
 if (resizeTimer) clearTimeout(resizeTimer);
 window.removeEventListener('resize', onWinResize);
+window.removeEventListener('pagehide', cleanupResize);
+window.removeEventListener('beforeunload', cleanupResize);
 if (topWin) {
 try { topWin.removeEventListener('resize', onWinResize); } catch (eRm) {}
 }
 };
+window._rcDeviceResizeCleanup = cleanupResize;
 window.addEventListener('pagehide', cleanupResize);
 window.addEventListener('beforeunload', cleanupResize);
 },
@@ -1998,6 +2047,7 @@ self.urls = data.urls;
 if (self._urlsHydrated) self.renderUrls();
 }
 } catch (err) {
+if (typeof console !== 'undefined' && console.warn) console.warn('[Hub Device Graphing] Failed saving Graph configuration.');
 } finally {
 self._isSaving = false;
 if (self._pendingSave) {

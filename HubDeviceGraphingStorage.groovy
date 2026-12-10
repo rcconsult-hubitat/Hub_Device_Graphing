@@ -439,7 +439,7 @@ void nightlyGzipCleanup() {
                 payloadBytes = columnarJson.getBytes("UTF-8")
               }
             } catch (Exception colEx) {
-              debugLog("nightlyGzipCleanup columnar conversion fallback for ${fName}: ${colEx.message}")
+              warnLog("nightlyGzipCleanup columnar conversion fallback for ${fName}: ${colEx.message}")
             }
             byte[] compressed = gzipCompressBytes(payloadBytes)
             if (compressed && compressed.length > 0) {
@@ -447,7 +447,11 @@ void nightlyGzipCleanup() {
               if (uploaded) {
                 deleteHubFileDirect(fName)
                 debugLog("Columnar GZIP compressed ${fName} (${rawBytes.length}B -> ${compressed.length}B)")
+              } else {
+                warnLog("nightlyGzipCleanup failed writing compressed archive ${gzJsonName}; keeping ${fName}.")
               }
+            } else {
+              warnLog("nightlyGzipCleanup produced empty GZIP output for ${fName}; keeping uncompressed file.")
             }
           }
         }
@@ -464,6 +468,11 @@ void nightlyGzipCleanup() {
         deleteHubFileDirect("rc_device_metrics_${d}.json", true)
         deleteHubFileDirect("rc_device_metrics_${d}.json.gz", true)
         debugLog("Retention policy purged data files for ${d}")
+      }
+    }
+    new ArrayList<String>(MEMORY_CACHE.keySet()).each { String ck ->
+      if (ck.startsWith("sparseDayAnchor_") && ck != "sparseDayAnchor_${todayStr}") {
+        MEMORY_CACHE.remove(ck)
       }
     }
     state.knownDates = []
@@ -503,12 +512,19 @@ def handleApiClear() {
     warnLog("Rejected unauthorized request to /api/clear.")
     return render(status: 401, text: "Unauthorized")
   }
+  def reqData = null
+  try { reqData = request.JSON } catch (Exception ignored) {}
+  String edKey = (params.editor_key ?: (reqData instanceof Map ? reqData.editor_key : null)) as String
+  if (!isParentEditorKeyValid(edKey)) {
+    warnLog("Rejected forbidden request to /api/clear (invalid or missing editor_key).")
+    return render(status: 403, text: "Forbidden")
+  }
   clearAllDataFiles()
   return render(contentType: "application/json", data: groovy.json.JsonOutput.toJson([success: true, dataRevision: getDataRevision()]))
 }
 
 Map buildSparseMetricRecord(Map obj, Boolean filterDisabled = false) {
-  long epochVal = (obj.e != null ? obj.e : (obj.epoch ?: 0)) as Long
+  long epochVal = (obj.e ?: 0) as Long
   Map rec = new LinkedHashMap()
   rec.e = epochVal
 
@@ -583,34 +599,45 @@ List<Map> parseMetricRecordsFromText(String text, Boolean filterDisabled = false
   if (!trimmed) return []
   groovy.json.JsonSlurper slurper = new groovy.json.JsonSlurper()
   List<Map> records = new ArrayList<Map>()
-  if (trimmed.startsWith("[")) {
-    try {
-      def parsedArr = slurper.parseText(trimmed)
-      if (parsedArr instanceof List) {
-        parsedArr.each { item ->
-          if (item instanceof Map && (item.e != null || item.epoch != null)) {
-            records.add(buildSparseMetricRecord((Map) item, filterDisabled))
-          }
-        }
-        return records
-      }
-    } catch (Exception ignored) {}
-  }
+  Map<String, Number> carryVals = new LinkedHashMap<String, Number>()
   trimmed.readLines().each { String line ->
     String l = line.trim()
-    if (l.endsWith(",")) l = l.substring(0, l.length() - 1).trim()
     if (l.startsWith("{") && l.endsWith("}")) {
       try {
         def obj = slurper.parseText(l)
         if (obj instanceof Map) {
           Map m = (Map) obj
           if (m.v == 2 && m.e instanceof List) {
-            records.addAll(expandColumnarRecordMap(m, filterDisabled))
-          } else if (m.e != null || m.epoch != null) {
-            records.add(buildSparseMetricRecord(m, filterDisabled))
+            List<Map> exp = expandColumnarRecordMap(m, filterDisabled)
+            records.addAll(exp)
+            if (!exp.isEmpty()) {
+              carryVals.clear()
+              exp[exp.size() - 1].each { ck, cv ->
+                if (ck != "e" && cv instanceof Number) carryVals[ck.toString()] = (Number) cv
+              }
+            }
+          } else if (m.e != null) {
+            Map parsedRec = buildSparseMetricRecord(m, filterDisabled)
+            if ((m._sp as Integer) == 1) {
+              parsedRec.each { ck, cv ->
+                if (ck != "e" && cv instanceof Number) carryVals[ck.toString()] = (Number) cv
+              }
+              Map fullRec = new LinkedHashMap()
+              fullRec.e = parsedRec.e
+              carryVals.each { ck, cv -> fullRec[ck] = cv }
+              records.add(fullRec)
+            } else {
+              carryVals.clear()
+              parsedRec.each { ck, cv ->
+                if (ck != "e" && cv instanceof Number) carryVals[ck.toString()] = (Number) cv
+              }
+              records.add(parsedRec)
+            }
           }
         }
-      } catch (Exception ignored) {}
+      } catch (Exception ex) {
+        debugLog("Skipped malformed device JSON line: ${ex.message}")
+      }
     }
   }
   return records
@@ -620,7 +647,7 @@ String buildColumnarDeltaJson(List<Map> records) {
   if (!records || records.isEmpty()) return ""
   Map<Long, Map> byEpoch = new TreeMap<Long, Map>()
   records.each { Map r ->
-    Long ep = (r?.e != null ? r.e : r?.epoch) as Long
+    Long ep = r?.e as Long
     if (ep != null && ep > 0L) {
       byEpoch.put(ep, r)
     }
@@ -691,6 +718,11 @@ def handleApiUploadMetricFile() {
   try {
     flushWriteBuffer()
     def reqData = request.JSON
+    String edKey = (params.editor_key ?: (reqData instanceof Map ? reqData.editor_key : null)) as String
+    if (!isParentEditorKeyValid(edKey)) {
+      warnLog("Rejected forbidden request to /api/uploadMetricFile (invalid or missing editor_key).")
+      return render(status: 403, contentType: "application/json", data: '{"success":false,"error":"Forbidden"}')
+    }
     String fName = reqData?.name as String
     String fContent = reqData?.content as String
 
@@ -774,7 +806,7 @@ String readMetricFileTextForDate(String dateStr) {
       }
     }
   } catch (Exception e) {
-    debugLog("readMetricFileTextForDate error for ${dateStr}: ${e.message}")
+    warnLog("readMetricFileTextForDate error for ${dateStr}: ${e.message}")
   }
 
   if (isPastDay && content) {
@@ -794,29 +826,171 @@ String readMetricFileTextForDate(String dateStr) {
   return content ?: ""
 }
 
+String extractDeviceTodayLinesSince(String todayText, long sinceEpoch) {
+  if (!todayText || sinceEpoch <= 0L) return todayText ?: ""
+  List<Map> recs = parseMetricRecordsFromText(todayText, false)
+  if (!recs || recs.isEmpty()) return ""
+  StringBuilder sb = new StringBuilder(Math.min(todayText.length(), 4096))
+  recs.each { Map r ->
+    long ep = (r.e ?: 0L) as Long
+    if (ep > sinceEpoch) {
+      sb.append(groovy.json.JsonOutput.toJson(r)).append("\n")
+    }
+  }
+  return sb.toString()
+}
+
+String readDownsampledPastDayText(String dateStr, int granMin) {
+  if (!(granMin in [5, 15, 60])) {
+    return readMetricFileTextForDate(dateStr)
+  }
+  String cacheKey = "histDayGran_${granMin}_${dateStr}"
+  Map cached = MEMORY_CACHE.get(cacheKey)
+  if (cached?.data instanceof String && ((String) cached.data).length() > 0) {
+    cached.time = now()
+    return (String) cached.data
+  }
+  String rawTxt = readMetricFileTextForDate(dateStr)
+  if (!rawTxt) return ""
+  List<Map> recs = parseMetricRecordsFromText(rawTxt, false)
+  if (!recs || recs.isEmpty()) return ""
+  recs.sort { a, b -> (((a.e ?: 0L) as Long) <=> ((b.e ?: 0L) as Long)) }
+
+  Set<String> allDeviceKeys = new LinkedHashSet<String>()
+  recs.each { Map r ->
+    r.keySet().each { k ->
+      String ks = k?.toString()
+      if (isDeviceMetricKey(ks)) allDeviceKeys.add(ks)
+    }
+  }
+  Map<String, Boolean> keyIsBin = [:]
+  Map<String, List<Integer>> dayBinStats = new LinkedHashMap<String, List<Integer>>()
+  allDeviceKeys.each { String k ->
+    String attr = extractAttrFromMetricKey(k)
+    Boolean isB = isBinaryAttr(attr)
+    keyIsBin[k] = isB
+    if (isB) {
+      int bCnt = 0, bSum = 0, bTrans = 0, bFirst = -1, bPrev = -1
+      for (int i = 0; i < recs.size(); i++) {
+        def rv = recs[i][k]
+        if (rv instanceof Number) {
+          int bit = (((Number) rv).doubleValue() >= 0.5d) ? 1 : 0
+          bCnt++
+          bSum += bit
+          if (bFirst == -1) bFirst = bit
+          if (bPrev == 0 && bit == 1) bTrans++
+          bPrev = bit
+        }
+      }
+      if (bCnt > 0) {
+        dayBinStats[k] = [bCnt, bSum, bTrans, bFirst, bPrev]
+      }
+    }
+  }
+
+  long intervalMs = ((long) granMin) * 60000L
+  StringBuilder sb = new StringBuilder(Math.max(512, recs.size() * 4))
+  List<Map> bucket = new ArrayList<Map>()
+  long bucketEpoch = (recs[0].e ?: 0L) as Long
+  boolean attachedBinStats = false
+  Closure flushBucket = { List<Map> bList ->
+    Map out = new LinkedHashMap()
+    out.e = (bList[0].e ?: 0L) as Long
+    out._g = granMin
+    if (!attachedBinStats && !dayBinStats.isEmpty()) {
+      out._bs = dayBinStats
+      attachedBinStats = true
+    }
+    allDeviceKeys.each { String k ->
+      double sum = 0.0d
+      int cnt = 0
+      for (int bi = 0; bi < bList.size(); bi++) {
+        def v = bList[bi][k]
+        if (v instanceof Number) {
+          sum += ((Number) v).doubleValue()
+          cnt++
+        }
+      }
+      if (cnt > 0) {
+        double avg = sum / cnt
+        int dec = (keyIsBin[k] == true) ? 4 : 2
+        double scale = (dec == 4) ? 10000.0d : 100.0d
+        double rounded = Math.round(avg * scale) / scale
+        out[k] = (rounded == Math.rint(rounded)) ? (long) rounded : rounded
+      }
+    }
+    sb.append(groovy.json.JsonOutput.toJson(out)).append("\n")
+  }
+  for (int i = 0; i < recs.size(); i++) {
+    Map p = recs[i]
+    long ep = (p.e ?: 0L) as Long
+    if (ep - bucketEpoch < intervalMs) {
+      bucket.add(p)
+    } else {
+      if (!bucket.isEmpty()) flushBucket(bucket)
+      bucket = new ArrayList<Map>()
+      bucket.add(p)
+      bucketEpoch = ep
+    }
+  }
+  if (!bucket.isEmpty()) flushBucket(bucket)
+  String outTxt = sb.toString()
+  if (outTxt) {
+    cacheHistoricalDownsampledText(cacheKey, outTxt)
+  }
+  return outTxt
+}
+
+String readMetricFileResponseText(String dateStr, def rawSince = null, def rawGranularity = null) {
+  if (!dateStr || !(dateStr ==~ ISO_DATE_PATTERN)) return ""
+  TimeZone tz = location.timeZone ?: TimeZone.getDefault()
+  String todayStr = new Date(now()).format("yyyy-MM-dd", tz)
+  if (dateStr < todayStr && rawGranularity != null) {
+    int granMin = 1
+    try { granMin = Integer.parseInt(rawGranularity.toString().trim()) } catch (Exception ignored) {}
+    if (granMin in [5, 15, 60]) {
+      return readDownsampledPastDayText(dateStr, granMin)
+    }
+  }
+  String txt = readMetricFileTextForDate(dateStr)
+  if (dateStr == todayStr && rawSince != null) {
+    long sinceEp = 0L
+    try { sinceEp = Long.parseLong(rawSince.toString().trim()) } catch (Exception ignored) {}
+    if (sinceEp > 0L) {
+      return extractDeviceTodayLinesSince(txt, sinceEp)
+    }
+  }
+  return txt
+}
+
 def handleApiGetMetricFile() {
   if (!isConstantTimeTokenValid(params.access_token as String)) {
     warnLog("Rejected unauthorized request to /api/file.")
     return render(status: 401, text: "Unauthorized")
   }
   String dateStr = (params.date ?: "").toString().trim()
-  if (!dateStr && params.name) {
-    java.util.regex.Matcher m = (params.name.toString() =~ METRIC_FILE_PATTERN)
-    if (m.matches()) dateStr = m.group(1)
-  }
   TimeZone tz = location.timeZone ?: TimeZone.getDefault()
   String todayStr = new Date(now()).format("yyyy-MM-dd", tz)
   Boolean isImm = Boolean.valueOf(dateStr && (dateStr ==~ ISO_DATE_PATTERN) && dateStr < todayStr)
-  String text = readMetricFileTextForDate(dateStr)
+  String text = readMetricFileResponseText(dateStr, params.since, params.granularity)
   Map<String, String> hdrs = (isImm && text)
     ? ["Cache-Control": "private, max-age=604800, immutable"]
     : ["Cache-Control": "no-store"]
   return render(contentType: "text/plain; charset=utf-8", headers: hdrs, data: text)
 }
 
-Map buildMetricFilesBatchPayload(def rawFrom, def rawTo, def rawDates) {
+Map buildMetricFilesBatchPayload(def rawFrom, def rawTo, def rawDates, def rawTodaySince = null, def rawGranularity = null) {
   TimeZone tz = location.timeZone ?: TimeZone.getDefault()
   String todayStr = new Date(now()).format("yyyy-MM-dd", tz)
+  long todaySinceEpoch = 0L
+  if (rawTodaySince != null) {
+    try { todaySinceEpoch = Long.parseLong(rawTodaySince.toString().trim()) } catch (Exception ignored) {}
+  }
+  int granMin = 1
+  if (rawGranularity != null) {
+    try { granMin = Integer.parseInt(rawGranularity.toString().trim()) } catch (Exception ignored) {}
+    if (!(granMin in [5, 15, 60])) granMin = 1
+  }
   List<String> targetDates = []
   String datesCsv = (rawDates ?: "").toString().trim()
   if (datesCsv) {
@@ -839,19 +1013,32 @@ Map buildMetricFilesBatchPayload(def rawFrom, def rawTo, def rawDates) {
   if (targetDates.size() > 90) {
     targetDates = targetDates.takeRight(90)
   }
+  Boolean todayDeltaApplied = false
   Map<String, String> filesMap = new LinkedHashMap<String, String>()
   targetDates.each { String d ->
-    String txt = readMetricFileTextForDate(d)
-    if (txt) {
+    String txt = ""
+    if (d < todayStr && granMin > 1) {
+      txt = readDownsampledPastDayText(d, granMin)
+    } else {
+      txt = readMetricFileTextForDate(d)
+      if (d == todayStr && todaySinceEpoch > 0L && txt) {
+        txt = extractDeviceTodayLinesSince(txt, todaySinceEpoch)
+        todayDeltaApplied = true
+      }
+    }
+    if (txt != null && (txt.length() > 0 || (d == todayStr && todayDeltaApplied))) {
       filesMap[d] = txt
     }
   }
   Boolean allImmutable = (!targetDates.isEmpty() && targetDates.every { String d -> d < todayStr })
   return [
-    success  : true,
-    rev      : getDataRevision(),
-    immutable: allImmutable,
-    files    : filesMap
+    success        : true,
+    rev            : getDataRevision(),
+    immutable      : allImmutable,
+    granularity    : granMin,
+    todayDelta     : todayDeltaApplied,
+    todaySinceEpoch: (todayDeltaApplied ? todaySinceEpoch : 0L),
+    files          : filesMap
   ]
 }
 
@@ -860,7 +1047,7 @@ def handleApiGetMetricFilesBatch() {
     warnLog("Rejected unauthorized request to /api/filesBatch.")
     return render(status: 401, text: "Unauthorized")
   }
-  Map payload = buildMetricFilesBatchPayload(params.from, params.to, params.dates)
+  Map payload = buildMetricFilesBatchPayload(params.from, params.to, params.dates, params.todaySinceEpoch, params.granularity)
   Boolean isImm = (payload.immutable == true)
   Map<String, String> hdrs = isImm
     ? ["Cache-Control": "private, max-age=604800, immutable"]
@@ -998,7 +1185,11 @@ Map importDeviceHistoryRetroactively() {
       try {
         evts = dev.eventsSince(startDate, [max: 2000])
       } catch (Exception ignored) {
-        try { evts = dev.eventsSince(startDate) } catch (Exception ignored2) {}
+        try {
+          evts = dev.eventsSince(startDate)
+        } catch (Exception e2) {
+          warnLog("importDeviceHistoryRetroactively failed querying eventsSince for '${key}': ${e2.message}")
+        }
       }
       if (!evts) return
 
@@ -1187,6 +1378,8 @@ Map importDeviceHistoryRetroactively() {
           if (!state.knownDates.contains(dateStr)) {
             state.knownDates << dateStr
           }
+        } else {
+          warnLog("importDeviceHistoryRetroactively failed saving merged records for ${dateStr}.")
         }
       }
     }
@@ -1236,6 +1429,13 @@ def handleApiImportDeviceHistory() {
   if (!isConstantTimeTokenValid(params.access_token as String)) {
     warnLog("Rejected unauthorized request to /api/importDeviceHistory.")
     return render(status: 401, contentType: "application/json", data: groovy.json.JsonOutput.toJson([success: false, error: "Unauthorized (invalid access token)."]))
+  }
+  def reqData = null
+  try { reqData = request.JSON } catch (Exception ignored) {}
+  String edKey = (params.editor_key ?: (reqData instanceof Map ? reqData.editor_key : null)) as String
+  if (!isParentEditorKeyValid(edKey)) {
+    warnLog("Rejected forbidden request to /api/importDeviceHistory (invalid or missing editor_key).")
+    return render(status: 403, contentType: "application/json", data: groovy.json.JsonOutput.toJson([success: false, error: "Forbidden"]))
   }
   try {
     Map res = importDeviceHistoryRetroactively()
